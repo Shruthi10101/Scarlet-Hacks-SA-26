@@ -1,0 +1,445 @@
+{
+  "study": "CAUCAFall keypoints, internal participant holdout only",
+  "source": "https://huggingface.co/datasets/khoadole/CAUCAFall-17-keypoints/resolve/main/keypoints_raw.csv",
+  "csvSha256": "ec766ee3c8108bacc67ba0fa140f981c0738d71546bfadc54c70ca8209c50ae6",
+  "seed": 20261223,
+  "features": [
+    "missing",
+    "trackingScore",
+    "angle",
+    "aspect",
+    "knee",
+    "flexion",
+    "horizontal",
+    "gapFraction",
+    "transition",
+    "movement",
+    "variability",
+    "verticalSpeed",
+    "acceleration",
+    "rotation400",
+    "hipDrop400",
+    "shoulderDrop400",
+    "heightLoss400",
+    "rotation1200",
+    "hipDrop1200",
+    "shoulderDrop1200",
+    "heightLoss1200"
+  ],
+  "availability": {
+    "train": {
+      "clips": 60,
+      "frames": 4941,
+      "detected": 4913,
+      "temporalAccepted": 4643
+    },
+    "validation": {
+      "clips": 20,
+      "frames": 1778,
+      "detected": 1768,
+      "temporalAccepted": 1610
+    },
+    "test": {
+      "clips": 20,
+      "frames": 2020,
+      "detected": 2013,
+      "temporalAccepted": 1882
+    }
+  },
+  "selected": "logistic",
+  "thresholds": {
+    "logistic": 0.7,
+    "forest": 0.65,
+    "xgboost": 0.7
+  },
+  "validation": {
+    "original": {
+      "tp": 10,
+      "tn": 5,
+      "fp": 5,
+      "fn": 0,
+      "evaluated": 20,
+      "abstained": 0,
+      "f1": 0.8,
+      "f2": 0.9090909090909091,
+      "wilson95": {
+        "precision": [
+          0.41713547738520407,
+          0.8482367556028494
+        ],
+        "recall": [
+          0.7224672001371217,
+          1
+        ],
+        "specificity": [
+          0.23659309051256922,
+          0.7634069094874307
+        ]
+      },
+      "precision": 0.6666666666666666,
+      "recall": 1.0,
+      "specificity": 0.5
+    },
+    "temporal": {
+      "tp": 1,
+      "tn": 10,
+      "fp": 0,
+      "fn": 9,
+      "evaluated": 20,
+      "abstained": 0,
+      "f1": 0.18181818181818182,
+      "f2": 0.12195121951219512,
+      "wilson95": {
+        "precision": [
+          0.20654931437724644,
+          0.9999999999999999
+        ],
+        "recall": [
+          0.01787621309507359,
+          0.40415002679522893
+        ],
+        "specificity": [
+          0.7224672001371217,
+          1
+        ]
+      },
+      "precision": 1.0,
+      "recall": 0.1,
+      "specificity": 1.0
+    },
+    "logistic": {
+      "tp": 10,
+      "tn": 10,
+      "fp": 0,
+      "fn": 0,
+      "evaluated": 20,
+      "abstained": 0,
+      "f1": 1.0,
+      "f2": 1.0,
+      "wilson95": {
+        "precision": [
+          0.7224672001371217,
+          1
+        ],
+        "recall": [
+          0.7224672001371217,
+          1
+        ],
+        "specificity": [
+          0.7224672001371217,
+          1
+        ]
+      },
+      "precision": 1.0,
+      "recall": 1.0,
+      "specificity": 1.0,
+      "averagePrecision": 0.9999999999999999
+    },
+    "forest": {
+      "tp": 10,
+      "tn": 9,
+      "fp": 1,
+      "fn": 0,
+      "evaluated": 20,
+      "abstained": 0,
+      "f1": 0.9523809523809523,
+      "f2": 0.9803921568627451,
+      "wilson95": {
+        "precision": [
+          0.6226415635484136,
+          0.9837678271141145
+        ],
+        "recall": [
+          0.7224672001371217,
+          1
+        ],
+        "specificity": [
+          0.595849973204771,
+          0.9821237869049263
+        ]
+      },
+      "precision": 0.9090909090909091,
+      "recall": 1.0,
+      "specificity": 0.9,
+      "averagePrecision": 0.9809090909090908
+    },
+    "xgboost": {
+      "tp": 10,
+      "tn": 9,
+      "fp": 1,
+      "fn": 0,
+      "evaluated": 20,
+      "abstained": 0,
+      "f1": 0.9523809523809523,
+      "f2": 0.9803921568627451,
+      "wilson95": {
+        "precision": [
+          0.6226415635484136,
+          0.9837678271141145
+        ],
+        "recall": [
+          0.7224672001371217,
+          1
+        ],
+        "specificity": [
+          0.595849973204771,
+          0.9821237869049263
+        ]
+      },
+      "precision": 0.9090909090909091,
+      "recall": 1.0,
+      "specificity": 0.9,
+      "averagePrecision": 0.9909090909090909
+    }
+  },
+  "validationUnion": {
+    "tp": 10,
+    "tn": 10,
+    "fp": 0,
+    "fn": 0,
+    "evaluated": 20,
+    "abstained": 0,
+    "f1": 1.0,
+    "f2": 1.0,
+    "wilson95": {
+      "precision": [
+        0.7224672001371217,
+        1
+      ],
+      "recall": [
+        0.7224672001371217,
+        1
+      ],
+      "specificity": [
+        0.7224672001371217,
+        1
+      ]
+    },
+    "precision": 1.0,
+    "recall": 1.0,
+    "specificity": 1.0
+  },
+  "hybridSelected": false,
+  "test": {
+    "metrics": {
+      "original": {
+        "tp": 10,
+        "tn": 6,
+        "fp": 4,
+        "fn": 0,
+        "evaluated": 20,
+        "abstained": 0,
+        "f1": 0.8333333333333334,
+        "f2": 0.9259259259259259,
+        "wilson95": {
+          "precision": [
+            0.45350915670107494,
+            0.8827862135542279
+          ],
+          "recall": [
+            0.7224672001371217,
+            1
+          ],
+          "specificity": [
+            0.31267376973366456,
+            0.8318196702937597
+          ]
+        },
+        "precision": 0.7142857142857143,
+        "recall": 1.0,
+        "specificity": 0.6
+      },
+      "temporal": {
+        "tp": 1,
+        "tn": 9,
+        "fp": 1,
+        "fn": 9,
+        "evaluated": 20,
+        "abstained": 0,
+        "f1": 0.16666666666666666,
+        "f2": 0.11904761904761904,
+        "wilson95": {
+          "precision": [
+            0.09453120573423457,
+            0.9054687942657654
+          ],
+          "recall": [
+            0.01787621309507359,
+            0.40415002679522893
+          ],
+          "specificity": [
+            0.595849973204771,
+            0.9821237869049263
+          ]
+        },
+        "precision": 0.5,
+        "recall": 0.1,
+        "specificity": 0.9
+      },
+      "logistic": {
+        "tp": 9,
+        "tn": 10,
+        "fp": 0,
+        "fn": 1,
+        "evaluated": 20,
+        "abstained": 0,
+        "f1": 0.9473684210526315,
+        "f2": 0.9183673469387755,
+        "wilson95": {
+          "precision": [
+            0.7008549515804674,
+            1
+          ],
+          "recall": [
+            0.595849973204771,
+            0.9821237869049263
+          ],
+          "specificity": [
+            0.7224672001371217,
+            1
+          ]
+        },
+        "precision": 1.0,
+        "recall": 0.9,
+        "specificity": 1.0,
+        "averagePrecision": 0.9999999999999999
+      },
+      "forest": {
+        "tp": 9,
+        "tn": 9,
+        "fp": 1,
+        "fn": 1,
+        "evaluated": 20,
+        "abstained": 0,
+        "f1": 0.9,
+        "f2": 0.9,
+        "wilson95": {
+          "precision": [
+            0.595849973204771,
+            0.9821237869049263
+          ],
+          "recall": [
+            0.595849973204771,
+            0.9821237869049263
+          ],
+          "specificity": [
+            0.595849973204771,
+            0.9821237869049263
+          ]
+        },
+        "precision": 0.9,
+        "recall": 0.9,
+        "specificity": 0.9,
+        "averagePrecision": 0.9909090909090909
+      },
+      "xgboost": {
+        "tp": 9,
+        "tn": 10,
+        "fp": 0,
+        "fn": 1,
+        "evaluated": 20,
+        "abstained": 0,
+        "f1": 0.9473684210526315,
+        "f2": 0.9183673469387755,
+        "wilson95": {
+          "precision": [
+            0.7008549515804674,
+            1
+          ],
+          "recall": [
+            0.595849973204771,
+            0.9821237869049263
+          ],
+          "specificity": [
+            0.7224672001371217,
+            1
+          ]
+        },
+        "precision": 1.0,
+        "recall": 0.9,
+        "specificity": 1.0,
+        "averagePrecision": 1.0
+      }
+    },
+    "errors": {
+      "original": {
+        "FallBackwards": 0,
+        "FallForward": 0,
+        "FallLeft": 0,
+        "FallRight": 0,
+        "FallSitting": 0,
+        "Hop": 0,
+        "Kneel": 1,
+        "Pickupobject": 2,
+        "SitDown": 1,
+        "Walk": 0
+      },
+      "temporal": {
+        "FallBackwards": 2,
+        "FallForward": 2,
+        "FallLeft": 2,
+        "FallRight": 1,
+        "FallSitting": 2,
+        "Hop": 0,
+        "Kneel": 0,
+        "Pickupobject": 0,
+        "SitDown": 1,
+        "Walk": 0
+      },
+      "logistic": {
+        "FallBackwards": 0,
+        "FallForward": 0,
+        "FallLeft": 0,
+        "FallRight": 0,
+        "FallSitting": 1,
+        "Hop": 0,
+        "Kneel": 0,
+        "Pickupobject": 0,
+        "SitDown": 0,
+        "Walk": 0
+      },
+      "forest": {
+        "FallBackwards": 0,
+        "FallForward": 1,
+        "FallLeft": 0,
+        "FallRight": 0,
+        "FallSitting": 0,
+        "Hop": 0,
+        "Kneel": 1,
+        "Pickupobject": 0,
+        "SitDown": 0,
+        "Walk": 0
+      },
+      "xgboost": {
+        "FallBackwards": 0,
+        "FallForward": 1,
+        "FallLeft": 0,
+        "FallRight": 0,
+        "FallSitting": 0,
+        "Hop": 0,
+        "Kneel": 0,
+        "Pickupobject": 0,
+        "SitDown": 0,
+        "Walk": 0
+      }
+    }
+  },
+  "browser": {
+    "model": "logistic",
+    "bytes": 846,
+    "validationCount": 20,
+    "offlineError": 5.9197079016470866e-08,
+    "maxError": 6.640915661826341e-08,
+    "batches": 100,
+    "batchSize": 100,
+    "medianMs": 0.02700000047683716,
+    "p95Ms": 0.041000001430511475,
+    "startHeap": 737813,
+    "warmHeap": 3653609,
+    "peakHeap": 4598273,
+    "endHeap": 3651197,
+    "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "runtime": "1.23.2"
+  },
+  "modelSha256": "03518ca58b9644bf08391bdc9300cac03e6717e945e90a72446b6e1ab1aed77d"
+}

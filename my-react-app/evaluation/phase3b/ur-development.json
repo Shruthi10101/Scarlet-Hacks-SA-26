@@ -1,0 +1,117 @@
+{
+  "version": "experimental-transition-v1",
+  "purpose": "URFD development only. No safety use.",
+  "inventory": "c85558e05ee169973c416c5b47cb166a9491cc2112ce85c58b9326178d231919",
+  "sourceHash": "0ec214d469dc4b6196ae3bc7e4cdeed4aabaaa2564bf0b90fb5da86b8be4213e",
+  "results": {
+    "original": {
+      "tp": 29,
+      "tn": 18,
+      "fp": 22,
+      "fn": 1,
+      "precision": 0.5686274509803921,
+      "recall": 0.9666666666666667,
+      "specificity": 0.45,
+      "f1": 0.7160493827160493,
+      "evaluated": 70,
+      "valid": 3195,
+      "frames": 4004
+    },
+    "temporal": {
+      "tp": 8,
+      "tn": 40,
+      "fp": 0,
+      "fn": 22,
+      "precision": 1,
+      "recall": 0.26666666666666666,
+      "specificity": 1,
+      "f1": 0.42105263157894735,
+      "evaluated": 70,
+      "valid": 3017,
+      "frames": 4004
+    },
+    "candidate": {
+      "tp": 13,
+      "tn": 37,
+      "fp": 3,
+      "fn": 17,
+      "precision": 0.8125,
+      "recall": 0.43333333333333335,
+      "specificity": 0.925,
+      "f1": 0.5652173913043478,
+      "evaluated": 70,
+      "valid": 3017,
+      "frames": 4004
+    },
+    "noBridge": {
+      "tp": 10,
+      "tn": 37,
+      "fp": 3,
+      "fn": 20,
+      "precision": 0.7692307692307693,
+      "recall": 0.3333333333333333,
+      "specificity": 0.925,
+      "f1": 0.46511627906976744,
+      "evaluated": 70,
+      "valid": 3017,
+      "frames": 4004
+    },
+    "angleOnlyPosture": {
+      "tp": 13,
+      "tn": 39,
+      "fp": 1,
+      "fn": 17,
+      "precision": 0.9285714285714286,
+      "recall": 0.43333333333333335,
+      "specificity": 0.975,
+      "f1": 0.5909090909090909,
+      "evaluated": 70,
+      "valid": 3017,
+      "frames": 4004
+    },
+    "longerHold": {
+      "tp": 10,
+      "tn": 39,
+      "fp": 1,
+      "fn": 20,
+      "precision": 0.9090909090909091,
+      "recall": 0.3333333333333333,
+      "specificity": 0.975,
+      "f1": 0.4878048780487805,
+      "evaluated": 70,
+      "valid": 3017,
+      "frames": 4004
+    }
+  },
+  "groups": {
+    "squat": {
+      "n": 12,
+      "candidatePositives": 0
+    },
+    "bend": {
+      "n": 3,
+      "candidatePositives": 0
+    },
+    "sit": {
+      "n": 9,
+      "candidatePositives": 0
+    },
+    "lieBed": {
+      "n": 5,
+      "candidatePositives": 0
+    },
+    "lieFloor": {
+      "n": 11,
+      "candidatePositives": 3
+    },
+    "fall": {
+      "n": 30,
+      "candidatePositives": 13
+    }
+  },
+  "pairedFalls": {
+    "gained": 5,
+    "lost": 0,
+    "missedByBoth": 17
+  }
+}

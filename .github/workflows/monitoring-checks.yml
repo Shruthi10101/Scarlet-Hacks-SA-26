@@ -20,3 +20,16 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build
+  methodology:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my-react-app/evaluation/phase3b
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install only the dependencies for data-free checks
+        run: python -m pip install --only-binary=:all: -c requirements.txt numpy scikit-learn
+      - run: python -B test_methods.py
