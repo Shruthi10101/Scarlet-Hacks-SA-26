@@ -66,3 +66,7 @@ Earlier detection of health issues Reduced caregiver burden Better decision-maki
 👩‍💻 Author
 
 Shruthi Anbazhagan
+
+## V2 development
+
+The monitoring rebuild is in progress; see [V2 roadmap](docs/V2-ROADMAP.md). The existing app is a hackathon prototype.

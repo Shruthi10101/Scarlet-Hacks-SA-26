@@ -4,7 +4,7 @@ import Layout from "./components/Layout";
 import OnboardingPage from "./pages/OnboardingPage";
 import SubjectSetupPage from "./pages/SubjectSetupPage";
 
-import MonitoringPage from "./pages/MonitoringPage";
+import EdgeMonitoringPage from "./pages/EdgeMonitoringPage";
 import CaregiverInputPage from "./pages/CaregiverInputPage";
 import TrendsPage from "./pages/TrendsPage";
 import AlertsPage from "./pages/AlertsPage";
@@ -17,7 +17,7 @@ export default function App() {
         <Route path="/onboarding" element={<OnboardingPage />} />
         <Route path="/setup" element={<SubjectSetupPage />} />
        
-        <Route path="/monitoring" element={<MonitoringPage />} />
+        <Route path="/monitoring" element={<EdgeMonitoringPage />} />
         <Route path="/caregiver-input" element={<CaregiverInputPage />} />
         <Route path="/trends" element={<TrendsPage />} />
         <Route path="/alerts" element={<AlertsPage />} />

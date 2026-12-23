@@ -14,16 +14,16 @@ import {
 export default function Layout({ children }) {
   const navItems = [
     { to: "/onboarding", label: "Onboarding", icon: <Sparkles size={18} /> },
-    { to: "/setup", label: "Subject Setup", icon: <Settings2 size={18} /> },
+    { to: "/setup", label: "Subject Setup (demo)", icon: <Settings2 size={18} /> },
     
     { to: "/monitoring", label: "Monitoring", icon: <Video size={18} /> },
     {
       to: "/caregiver-input",
-      label: "Caregiver Input",
+      label: "Caregiver Input (demo)",
       icon: <ClipboardPenLine size={18} />,
     },
-    { to: "/trends", label: "Trends", icon: <ChartColumnBig size={18} /> },
-    { to: "/alerts", label: "Alerts", icon: <Bell size={18} /> },
+    { to: "/trends", label: "Trends (demo)", icon: <ChartColumnBig size={18} /> },
+    { to: "/alerts", label: "Alerts (demo)", icon: <Bell size={18} /> },
   ];
 
   return (

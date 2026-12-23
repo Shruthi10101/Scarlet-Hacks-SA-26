@@ -10,19 +10,16 @@ export default function OnboardingPage() {
         <p className="landing-eyebrow">SignalCare</p>
 
         <h1 className="landing-title">
-          Detect behavioral change before it becomes critical.
+          Understand observable movement patterns.
         </h1>
 
         <p className="landing-subtitle">
-          SignalCare analyzes real-time movement and behavioral patterns in
-          non-verbal patients, compares them against personal and research
-          baselines, and surfaces early signs of deterioration before they
-          escalate.
+          SignalCare is an experimental behavioral observation tool for consenting adults. Try local video or camera-based pose monitoring. It is not a diagnostic or emergency service.
         </p>
 
         <div className="landing-actions">
-  <Link to="/setup" className="primary-btn landing-cta">
-    Start Setup
+  <Link to="/monitoring" className="primary-btn landing-cta">
+    Try monitoring
   </Link>
 </div>
       </section>
@@ -35,8 +32,7 @@ export default function OnboardingPage() {
           </div>
           <h3>Real-time behavioral tracking</h3>
           <p>
-            Continuously monitors activity, posture, restlessness, and interaction
-            from live video input.
+            Observes visible torso orientation and movement from camera or local video.
           </p>
         </div>
 
@@ -44,10 +40,9 @@ export default function OnboardingPage() {
           <div className="landing-icon">
             <Brain size={20} />
           </div>
-          <h3>Baseline-driven insight</h3>
+          <h3>Personal baselines (planned)</h3>
           <p>
-            Compares live signals against personal history and research-backed
-            expectations to detect meaningful deviation.
+            Future releases will compare observations against individual movement history.
           </p>
         </div>
 
@@ -55,10 +50,9 @@ export default function OnboardingPage() {
           <div className="landing-icon">
             <ShieldAlert size={20} />
           </div>
-          <h3>Early risk detection</h3>
+          <h3>Reviewable observations</h3>
           <p>
-            Identifies patterns linked to deterioration and surfaces alerts for
-            events like falls or abnormal behavioral shifts.
+            Surfaces possible fall-like transitions for review; these do not confirm a fall.
           </p>
         </div>
       </section>

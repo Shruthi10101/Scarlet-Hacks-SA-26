@@ -1,0 +1,21 @@
+name: Monitoring checks
+on:
+  push:
+    branches: [main, 'signalcare-v2/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: my-react-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tests/*.test.js
+      - run: npm ci
+      - run: npm run build
