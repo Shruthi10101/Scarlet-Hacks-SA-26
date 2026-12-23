@@ -33,3 +33,4 @@ jobs:
       - name: Install only the dependencies for data-free checks
         run: 'python -m pip install --only-binary=:all: -c requirements.txt numpy scikit-learn'
       - run: python -B test_methods.py
+      - run: python -B ../phase3d/test_study.py
