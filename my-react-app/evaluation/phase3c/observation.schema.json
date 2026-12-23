@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:signalcare:experimental-observation:1",
+  "title": "Experimental observation, never an emergency notification",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion", "id", "subjectId", "sessionId", "type", "experimental",
+    "modelVersion", "featureSchemaVersion", "timebase", "startMs", "endMs",
+    "evidenceSinceMs", "score", "scoreSemantics", "coverage", "tracking", "qualitySource", "review"
+  ],
+  "properties": {
+    "schemaVersion": {"const": "experimental-observation/1"},
+    "id": {"type": "string", "format": "uuid"},
+    "subjectId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$"},
+    "sessionId": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$"},
+    "type": {"type": "string", "minLength": 1},
+    "experimental": {"const": true},
+    "modelVersion": {"type": "string", "minLength": 1},
+    "featureSchemaVersion": {"type": "string", "minLength": 1},
+    "timebase": {"const": "source_media_ms"},
+    "startMs": {"type": "number", "minimum": 0},
+    "endMs": {"type": "number", "minimum": 0},
+    "evidenceSinceMs": {"type": "number", "minimum": 0},
+    "score": {"type": "number", "minimum": 0, "maximum": 1},
+    "scoreSemantics": {"type": "string", "minLength": 1},
+    "coverage": {"type": "number", "minimum": 0, "maximum": 1},
+    "tracking": {"enum": ["observed", "partial", "unavailable"]},
+    "qualitySource": {"type": "string", "minLength": 1},
+    "review": {"enum": ["unreviewed", "observed", "dismissed", "uncertain"]}
+  }
+}
