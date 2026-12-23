@@ -1,109 +1,130 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
-import { createDetector, extractPose } from './temporalDetector.js';
+import { useEffect, useRef, useState } from 'react'
+import { createDetector, extractPose } from './temporalDetector.js'
+import { startResearch } from './research.js'
 
-const missing = { tracking: 'unavailable', posture: 'unknown', movement: null, phase: 'unavailable', event: null };
+const missing = { tracking: 'unavailable', posture: 'unknown', movement: null }
+export function useEdgeMonitor(videoRef, running, profile, research, onEvent, onFailure) {
+  const model = useRef(null)
+  const epoch = useRef(0)
+  const cleanup = useRef(null)
+  const [modelStatus, setStatus] = useState('idle')
+  const [sample, setSample] = useState({})
+  const [researchState, setResearch] = useState('')
+  const callbacks = useRef({ onEvent, onFailure })
+  useEffect(() => {
+    callbacks.current = { onEvent, onFailure }
+  }, [onEvent, onFailure])
 
-export function useEdgeMonitor(videoRef, running, generation, profile, onEvent) {
-  const model = useRef(null);
-  const used = useRef(false);
-  const loadEpoch = useRef(0);
-  const [modelStatus, setModelStatus] = useState('loading');
-  const [sample, setSample] = useState({ generation: -1, observation: missing });
-  const callback = useRef(onEvent);
-  useEffect(() => { callback.current = onEvent; }, [onEvent]);
+  function release() {
+    epoch.current++
+    cleanup.current?.()
+    cleanup.current = null
+    model.current?.close()
+    model.current = null
+  }
+  function stopModel() {
+    release()
+    setStatus('idle')
+    setResearch('')
+    setSample({})
+  }
+  useEffect(() => () => release(), [])
 
-  const loadModel = useCallback(async () => {
-    const epoch = ++loadEpoch.current
+  async function prepareSource() {
+    const token = ++epoch.current
+    setStatus('loading')
     try {
-      const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.34/wasm')
-      const instance = await PoseLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task' },
-        runningMode: 'VIDEO', numPoses: 1,
-      })
-      if (epoch !== loadEpoch.current) {
+      const { loadPoseModel } = await import('./poseModel.js')
+      if (token !== epoch.current) return false
+      const instance = await loadPoseModel()
+      if (token !== epoch.current) {
         instance.close()
         return false
       }
       model.current = instance
-      used.current = false
-      setModelStatus('ready')
+      setStatus('ready')
       return true
     } catch {
-      if (epoch === loadEpoch.current) setModelStatus('error')
+      if (token === epoch.current) setStatus('error')
       return false
     }
-  }, [])
-
-  useEffect(() => {
-    let cancelled = false
-    queueMicrotask(() => {
-      if (!cancelled) loadModel()
-    })
-    return () => {
-      cancelled = true
-      loadEpoch.current = loadEpoch.current + 1
-      model.current?.close()
-      model.current = null
-    }
-  }, [loadModel])
-
-  // VIDEO mode tracks landmarks internally. Recreate a used tracker before
-  // playing another source, including a replay of the same file.
-  async function prepareSource() {
-    if (!used.current) return !!model.current
-    model.current?.close()
-    model.current = null
-    setModelStatus('loading')
-    return loadModel()
   }
 
   useEffect(() => {
-    if (!running || modelStatus !== 'ready') return;
-    let frame, lastMedia = -1, lastFrameWall = performance.now(), lastInferenceWall = -Infinity;
-    const detector = createDetector();
-    let stalled = false
-    function observe(pose, time) {
-      const result = profile.push(time, pose)
-      if (!result) return
-      const { snapshot, events, interrupted } = result
-      if (interrupted) detector.reset()
-      const next = detector.update(pose, time)
-      setSample({ generation, observation: next, snapshot })
-      if (next.event) callback.current(next.event)
-      events.forEach(event => callback.current(event))
+    if (!running || modelStatus !== 'ready') return
+    const detector = createDetector()
+    let frame,
+      last = -1,
+      wall = performance.now(),
+      stalled = false,
+      failures = 0
+    const experiment = research
+      ? startResearch((state, event) => {
+          setResearch(state)
+          if (event) callbacks.current.onEvent(event)
+        })
+      : null
+    function interrupt() {
+      profile.interrupt()
+      detector.reset()
+      setSample({})
+      if (experiment) {
+        experiment.close()
+        setResearch('Tracking interrupted · restart source for research')
+      }
     }
     function tick(now) {
-      const video = videoRef.current;
-      if (!video || !model.current) return;
-      if (video.readyState < 2 || video.paused || video.ended || video.currentTime === lastMedia) {
-        if (!stalled && now - lastFrameWall > 600) {
+      const video = videoRef.current
+      if (!video || !model.current) return
+      const t = video.currentTime * 1000
+      if (video.readyState < 2 || video.paused || video.ended || (t - last < 99 && last >= 0)) {
+        if (!stalled && now - wall > 600) {
           stalled = true
-          profile.interrupt()
-          detector.reset();
-          setSample({ generation, observation: missing });
+          interrupt()
         }
-      } else if (now - lastInferenceWall >= 100) {
-        lastInferenceWall = now;
-        lastFrameWall = now;
-        lastMedia = video.currentTime;
+      } else {
         stalled = false
-        let pose = null
+        last = t
+        wall = now
+        let landmarks = null
         try {
-          // MediaPipe requires its own monotonically increasing clock; detection rules use source time.
-          used.current = true
-          const result = model.current.detectForVideo(video, now);
-          pose = extractPose(result.landmarks?.[0], video.videoWidth / video.videoHeight);
+          landmarks = model.current.detectForVideo(video, now).landmarks?.[0] ?? null
+          failures = 0
         } catch {
-          // Failed inference contributes missing time.
+          if (++failures >= 3) {
+            callbacks.current.onFailure()
+            return
+          }
         }
-        observe(pose, lastMedia * 1000)
+        const pose = extractPose(landmarks, video.videoWidth / video.videoHeight)
+        const result = profile.push(t, pose)
+        if (result) {
+          if (result.interrupted) interrupt()
+          const next = detector.update(pose, t)
+          setSample({ observation: next, snapshot: result.snapshot })
+          result.events.forEach((event) => callbacks.current.onEvent(event))
+          void experiment?.push({ t, width: video.videoWidth, height: video.videoHeight, landmarks })
+        }
       }
-      frame = requestAnimationFrame(tick);
+      frame = requestAnimationFrame(tick)
     }
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [running, generation, modelStatus, videoRef, profile]);
-
-  return { modelStatus, prepareSource, snapshot: sample.generation === generation ? sample.snapshot : null, observation: running && modelStatus === 'ready' && sample.generation === generation ? sample.observation : missing };
+    frame = requestAnimationFrame(tick)
+    let disposed = false
+    function dispose() {
+      if (disposed) return
+      disposed = true
+      cancelAnimationFrame(frame)
+      experiment?.close()
+    }
+    cleanup.current = dispose
+    return dispose
+  }, [running, modelStatus, profile, research, videoRef])
+  return {
+    modelStatus,
+    prepareSource,
+    stopModel,
+    researchState,
+    observation: sample.observation ?? missing,
+    snapshot: sample.snapshot,
+  }
 }
