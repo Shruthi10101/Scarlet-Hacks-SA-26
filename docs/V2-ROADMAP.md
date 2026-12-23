@@ -29,3 +29,9 @@ Accessible, consent-based behavioral observation using existing compatible camer
 [Behavioral analytics and evaluation report](phase-2-behavioral-intelligence.md) covers the local TypeScript windows, frozen personal baselines, deviation rules and review timeline. Each source starts a fresh baseline. Tracking loss restarts the experimental three-minute minimum warm-up. Representative long-term history remains unverified. All 33 tests passed, along with strict engine type checks, targeted lint and the production build. Headless Chrome loaded the model and exercised a synthetic camera and consent withdrawal. The 24-hour simulation measured analytics processing only.
 
 Gate 2 remains open for consented real recordings, participant-disjoint evaluation and comparisons. Physical camera and file validation, worker migration, asset pinning, bundle sizing and release checks remain outstanding. No backend or deployment was added.
+
+## Phase 3 progress · December 23, 2026
+
+[External staged-video evaluation](phase-3-independent-evaluation.md) compared two frozen JavaScript rules on identical camera-0 RGB observations from all 70 URFD sequences. False positives decreased from 22/40 to 0/40 while recall decreased from 29/30 to 8/30. F1 fell from 0.716 to 0.421. Treat the temporal rule as experimental. All 40 automated tests passed, including seven new data-free evaluation checks.
+
+Gate 2 remains open. This benchmark has no verified participant split or aligned onset times. Next evaluation needs new participants, labeled tracking interruptions and complete transition footage. Long-term personalized behavior requires a separate longitudinal study.
