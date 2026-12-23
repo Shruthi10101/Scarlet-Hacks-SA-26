@@ -1,0 +1,74 @@
+{
+  "_fixture": "SYNTHETIC. Illustrates how a future Phase 3B model could report outputs. Model ids, feature schema and numbers are placeholders, not Codex's final format or results.",
+  "payload": {
+    "contractVersion": "1.0",
+    "batchId": "fixture-batch-model-0001",
+    "sessionId": "8b0f0e7e-5b7c-4b7b-9a51-1f2d7d4f3a10",
+    "predictions": [
+      {
+        "predictionId": "pred-0001",
+        "modelId": "example-temporal-classifier",
+        "modelVersion": "0.1.0",
+        "featureSchemaVersion": "example.pose-sequence.v1",
+        "label": "possible_fall",
+        "score": 1.73,
+        "scoreKind": "uncalibrated_score",
+        "startedAt": "2026-12-01T10:04:40.000Z",
+        "endedAt": "2026-12-01T10:04:42.000Z",
+        "coverage": 0.9,
+        "trackingQuality": 0.82,
+        "outputs": { "logit_possible_fall": 1.73, "logit_other": -0.4 }
+      },
+      {
+        "predictionId": "pred-0002",
+        "modelId": "example-calibrated-classifier",
+        "modelVersion": "0.1.0+platt",
+        "featureSchemaVersion": "example.pose-sequence.v1",
+        "label": "possible_fall",
+        "score": 0.64,
+        "scoreKind": "calibrated_probability",
+        "startedAt": "2026-12-01T10:04:40.000Z",
+        "endedAt": "2026-12-01T10:04:42.000Z"
+      },
+      {
+        "predictionId": "pred-0003",
+        "modelId": "example-temporal-classifier",
+        "modelVersion": "0.1.0",
+        "featureSchemaVersion": "example.pose-sequence.v1",
+        "label": "abstain_low_tracking",
+        "scoreKind": "none",
+        "startedAt": "2026-12-01T10:04:42.000Z",
+        "endedAt": "2026-12-01T10:04:44.000Z",
+        "coverage": 0.2,
+        "trackingQuality": null
+      }
+    ],
+    "observations": [
+      {
+        "observationId": "obs-model-0001",
+        "featureSchemaVersion": "example.pose-sequence.v1",
+        "startedAt": "2026-12-01T10:04:40.000Z",
+        "endedAt": "2026-12-01T10:04:42.000Z",
+        "coverage": 0.9,
+        "trackingQuality": 0.82,
+        "features": { "meanTorsoAngle": 41.2, "maxDescentTorso": 0.77, "frames": 20, "unusedFeature": null }
+      }
+    ],
+    "events": [
+      {
+        "eventId": "evt-model-0001",
+        "eventType": "transition.possible_fall",
+        "detector": { "kind": "model", "id": "example-temporal-classifier", "version": "0.1.0" },
+        "featureSchemaVersion": "example.pose-sequence.v1",
+        "predictionId": "pred-0001",
+        "startedAt": "2026-12-01T10:04:40.000Z",
+        "endedAt": "2026-12-01T10:04:42.000Z",
+        "score": 1.73,
+        "scoreKind": "uncalibrated_score",
+        "coverage": 0.9,
+        "trackingQuality": 0.82,
+        "summary": "Model output flagged a possible fall-like transition for review"
+      }
+    ]
+  }
+}

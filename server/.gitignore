@@ -1,0 +1,16 @@
+node_modules/
+dist/
+src/generated/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Local secrets and database files: only the documented example is tracked.
+.env
+.env.*
+!.env.example
+.local/
+
+# Raw benchmark captures (the summarised result files are tracked).
+bench/results/*.raw.json
+.DS_Store

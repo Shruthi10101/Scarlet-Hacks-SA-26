@@ -1,0 +1,42 @@
+# Local stack: PostgreSQL 18, a one-shot migration job and the API.
+#   docker compose up --build
+# Not for production: credentials below are local-only placeholders.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: signalcare
+      POSTGRES_PASSWORD: signalcare
+      POSTGRES_DB: signalcare
+      TZ: UTC
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U signalcare -d signalcare"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: ., target: migrate }
+    environment:
+      DATABASE_URL: postgresql://signalcare:signalcare@postgres:5432/signalcare
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    build: { context: ., target: runtime }
+    environment:
+      DATABASE_URL: postgresql://signalcare:signalcare@postgres:5432/signalcare
+      CORS_ORIGINS: http://localhost:5173
+      LOG_LEVEL: info
+      REALTIME_BUS: postgres
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  pgdata:

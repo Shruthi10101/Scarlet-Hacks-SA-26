@@ -1,0 +1,21 @@
+{
+  "_fixture": "SYNTHETIC invalid payload: raw pose landmarks must be rejected (data minimisation).",
+  "expectedPath": "observations.0",
+  "payload": {
+    "contractVersion": "1.0",
+    "batchId": "invalid-landmarks",
+    "sessionId": "8b0f0e7e-5b7c-4b7b-9a51-1f2d7d4f3a10",
+    "observations": [
+      {
+        "observationId": "obs-x",
+        "featureSchemaVersion": "signalcare.window.v1",
+        "startedAt": "2026-12-01T10:03:30.000Z",
+        "endedAt": "2026-12-01T10:04:00.000Z",
+        "coverage": 1,
+        "trackingQuality": 0.9,
+        "features": { "windowSeconds": 30, "activeSeconds": 1, "inactiveSeconds": 29, "missingSeconds": 0, "orientationSeconds": null, "movement": 0.1, "variability": 0.1, "stillSeconds": 1, "transitions": 0 },
+        "landmarks": [[0.51, 0.22, 0.98], [0.49, 0.61, 0.97]]
+      }
+    ]
+  }
+}

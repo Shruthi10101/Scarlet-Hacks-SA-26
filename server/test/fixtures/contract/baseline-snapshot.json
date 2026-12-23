@@ -1,0 +1,23 @@
+{
+  "_fixture": "SYNTHETIC. Mirrors the Phase 2 profile statistics (median and 1.4826 x MAD, floored). Not real data.",
+  "payload": {
+    "contractVersion": "1.0",
+    "snapshotId": "0c9e8d7f-6a5b-4c3d-9e1f-2a3b4c5d6e7f/0/6",
+    "baselineVersion": "0c9e8d7f-6a5b-4c3d-9e1f-2a3b4c5d6e7f/0",
+    "featureSchemaVersion": "signalcare.window.v1",
+    "ruleVersion": "behavior-1",
+    "bucketIndex": 0,
+    "bucketHours": 24,
+    "sampleCount": 6,
+    "requiredSamples": 6,
+    "mature": true,
+    "capturedAt": "2026-12-01T10:03:00.000Z",
+    "statistics": {
+      "movement": { "reference": 0.236, "scale": 0.05 },
+      "variability": { "reference": 0.081, "scale": 0.05 },
+      "stillSeconds": { "reference": 7.5, "scale": 2.0 },
+      "transitions": { "reference": 2.0, "scale": 1.0 }
+    },
+    "configuration": { "seconds": 30, "samples": 6, "enter": 3, "exit": 1.5, "floors": { "movement": 0.05, "variability": 0.05, "stillSeconds": 2, "transitions": 1 } }
+  }
+}
