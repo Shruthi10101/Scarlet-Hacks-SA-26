@@ -23,3 +23,9 @@ Accessible, consent-based behavioral observation using existing compatible camer
 - MediaPipe assets load from third-party hosts; the model path still uses the upstream latest alias. Pin/checksum and self-host assets before release, and move inference off the UI thread.
 - Phase 1 events are session-memory only. Existing setup, trends and alerts are legacy mock-data screens; do not use them for actual monitoring.
 - Webcam/browser tests and production bundle must be verified on a machine with dependencies and supported camera access.
+
+## Phase 2 progress · December 23, 2026
+
+[Behavioral analytics and evaluation report](phase-2-behavioral-intelligence.md) covers the local TypeScript windows, frozen personal baselines, deviation rules and review timeline. Each source starts a fresh baseline. Tracking loss restarts the experimental three-minute minimum warm-up. Representative long-term history remains unverified. All 33 tests passed, along with strict engine type checks, targeted lint and the production build. Headless Chrome loaded the model and exercised a synthetic camera and consent withdrawal. The 24-hour simulation measured analytics processing only.
+
+Gate 2 remains open for consented real recordings, participant-disjoint evaluation and comparisons. Physical camera and file validation, worker migration, asset pinning, bundle sizing and release checks remain outstanding. No backend or deployment was added.
