@@ -3,14 +3,19 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { account, authenticateAccount } from '../../lib/auth.js'
 import { hashToken, newToken } from '../../lib/crypto.js'
-import { AppError, unauthorized } from '../../lib/errors.js'
+import { AppError, serviceUnavailable, unauthorized } from '../../lib/errors.js'
 import { errorResponses } from '../../lib/schemas.js'
 import type { RealtimeHub } from './hub.js'
 
 export function realtimeRoutes(hub: RealtimeHub) {
   return async function routes(app: FastifyInstance) {
     const r = app.withTypeProvider<ZodTypeProvider>()
-    const { db, clock, config } = app.deps
+    const { db, clock, config, bus } = app.deps
+    // While the notification listener is reconnecting, revocations and events
+    // may be missed: refuse new realtime clients instead of serving them stale.
+    const requireBus = () => {
+      if (!bus.healthy()) throw serviceUnavailable('realtime_unavailable', 'Realtime updates are temporarily unavailable; retry shortly', 5)
+    }
 
     app.register(async (scoped) => {
       scoped.addHook('onRequest', authenticateAccount)
@@ -23,11 +28,13 @@ export function realtimeRoutes(hub: RealtimeHub) {
             summary: 'Issue a single-use WebSocket ticket',
             description:
               'Browsers cannot set Authorization headers on WebSocket upgrades, and long-lived tokens must not appear in URLs. ' +
-              `Exchange the session token for a ticket valid ${config.REALTIME_TICKET_SECONDS}s, then connect to /v1/realtime?ticket=…`,
+              `Exchange the session token for a ticket valid ${config.REALTIME_TICKET_SECONDS}s, then connect to /v1/realtime?ticket=…. ` +
+              '503 realtime_unavailable (Retry-After) while the server\'s notification listener is reconnecting.',
             response: { 201: z.object({ ticket: z.string(), expiresAt: z.date() }), ...errorResponses },
           },
         },
         async (req, reply) => {
+          requireBus()
           const principal = account(req)
           const ticket = newToken('sct')
           const expiresAt = new Date(clock.now().getTime() + config.REALTIME_TICKET_SECONDS * 1000)
@@ -56,6 +63,7 @@ export function realtimeRoutes(hub: RealtimeHub) {
         preValidation: async (req) => {
           const ticket = (req.query as { ticket?: unknown }).ticket
           if (typeof ticket !== 'string') throw unauthorized('Ticket required')
+          requireBus()
           const now = clock.now()
           const tokenHash = hashToken(ticket)
           // Atomic single use: only one request can flip usedAt.
@@ -66,9 +74,21 @@ export function realtimeRoutes(hub: RealtimeHub) {
           if (claimed.count === 0) throw unauthorized('Ticket is invalid, expired or already used')
           const row = await db.realtimeTicket.findUniqueOrThrow({
             where: { tokenHash },
-            include: { authSession: { select: { revokedAt: true, expiresAt: true } } },
+            include: {
+              authSession: {
+                select: { revokedAt: true, expiresAt: true, lastSeenAt: true, credentialVersion: true, account: { select: { credentialVersion: true } } },
+              },
+            },
           })
-          if (row.authSession.revokedAt || row.authSession.expiresAt <= now) throw unauthorized('Session is invalid or has expired')
+          const session = row.authSession
+          const idleCutoff = new Date(now.getTime() - config.SESSION_IDLE_TIMEOUT_MINUTES * 60_000)
+          if (
+            session.revokedAt ||
+            session.expiresAt <= now ||
+            session.lastSeenAt <= idleCutoff ||
+            session.credentialVersion !== session.account.credentialVersion
+          )
+            throw unauthorized('Session is invalid or has expired')
           if (hub.connectionCount(row.accountId) >= config.REALTIME_MAX_CONNECTIONS_PER_ACCOUNT)
             throw new AppError(429, 'too_many_connections', 'Too many open realtime connections for this account')
           req.account = { accountId: row.accountId, authSessionId: row.authSessionId }

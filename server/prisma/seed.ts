@@ -71,6 +71,7 @@ async function main() {
       name: 'Demo tablet (synthetic)',
       platform: 'simulator',
       tokenHash: hashToken(credential),
+      credentialExpiresAt: new Date(Date.now() + 90 * 86_400_000),
       registeredById: owner.id,
       heartbeatIntervalSeconds: 15,
     },

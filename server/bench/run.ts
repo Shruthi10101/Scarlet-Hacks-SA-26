@@ -22,6 +22,8 @@ import pg from 'pg'
 import { Agent, fetch as poolFetch } from 'undici'
 import WebSocket from 'ws'
 import { freePort, migrate, startCluster, type EmbeddedCluster } from '../scripts/embedded.js'
+import { createDb } from '../src/lib/db.js'
+import { createRegistrationInvite } from '../src/modules/auth/invites.js'
 
 const num = (name: string, fallback: number) => Number(process.env[name] ?? fallback)
 /** Comma-separated subset of scenarios to run (default all): health,read,ingest,duplicates,realistic,stress,websocket */
@@ -261,6 +263,16 @@ async function main() {
     RATE_LIMIT_REALTIME_PER_MINUTE: '100000',
     REALTIME_MAX_CONNECTIONS_PER_ACCOUNT: '100',
     DOCS_ENABLED: 'false',
+    // Production validation (Phase 4b): the local benchmark database has no TLS,
+    // runs one instance, sits behind no proxy and registers through invites.
+    ALLOW_PLAINTEXT_DATABASE: 'true',
+    REALTIME_BUS: 'local',
+    TRUST_PROXY_HOPS: '0',
+    REGISTRATION_MODE: 'invite',
+    QUOTA_SUBJECTS_PER_ACCOUNT: '1000',
+    QUOTA_DEVICES_PER_SUBJECT: '1000',
+    QUOTA_INGEST_RECORDS_PER_DEVICE_PER_DAY: '1000000000',
+    AUTH_LOCKOUT_THRESHOLD: '1000',
   }
   const nodeArgs = (process.env.BENCH_NODE_ARGS ?? '').split(' ').filter(Boolean)
   const server: ChildProcess = spawn('node', [...nodeArgs, 'dist/main.js'], { env: serverEnv, stdio: ['ignore', 'inherit', 'inherit'] })
@@ -306,9 +318,13 @@ async function main() {
     // ---- Setup: owners, consented subjects, devices and active sessions ----
     const totalSessions = Math.max(cfg.sessions, only.has('realistic') ? cfg.realisticSessions : 0)
     console.log(`setup: ${totalSessions} monitored subjects…`)
+    const ownerCount = Math.ceil(totalSessions / 10)
+    const inviteDb = createDb(databaseUrl, 2)
+    const invites = await Promise.all(Array.from({ length: ownerCount }, () => createRegistrationInvite(inviteDb, { days: 1, note: 'benchmark' }, new Date())))
+    await inviteDb.$disconnect()
     const owners = await Promise.all(
-      Array.from({ length: Math.ceil(totalSessions / 10) }, async (_, i) => {
-        const r = await json(base, 'POST', '/v1/auth/register', undefined, { email: `bench-${i}-${randomUUID()}@example.test`, password: 'benchmark password value', displayName: `Bench ${i}` })
+      Array.from({ length: ownerCount }, async (_, i) => {
+        const r = await json(base, 'POST', '/v1/auth/register', undefined, { email: `bench-${i}-${randomUUID()}@example.test`, password: 'benchmark password value', displayName: `Bench ${i}`, inviteToken: invites[i]!.token })
         return r.body.session.token as string
       }),
     )

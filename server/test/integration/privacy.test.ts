@@ -73,8 +73,10 @@ describe('user-controlled deletion', () => {
     const m = await populated()
     const shared = await populated()
     const coOwner = await registerUser(app, 'Co-owner')
-    const inv = await app.request('POST', `/v1/subjects/${shared.subjectId}/invitations`, { token: shared.owner.token, body: { role: 'OWNER' } })
+    // Invitations cannot grant OWNER (ALLOW_OWNER_INVITATIONS off): join as caregiver, then promote.
+    const inv = await app.request('POST', `/v1/subjects/${shared.subjectId}/invitations`, { token: shared.owner.token, body: { role: 'CAREGIVER' } })
     await app.request('POST', '/v1/invitations/accept', { token: coOwner.token, body: { token: inv.body.token } })
+    await app.request('PATCH', `/v1/subjects/${shared.subjectId}/members/${coOwner.accountId}`, { token: shared.owner.token, body: { role: 'OWNER' } })
     // The first owner also joins the shared subject, then deletes their account.
     const inv2 = await app.request('POST', `/v1/subjects/${shared.subjectId}/invitations`, { token: shared.owner.token, body: { role: 'CAREGIVER' } })
     await app.request('POST', '/v1/invitations/accept', { token: m.owner.token, body: { token: inv2.body.token } })

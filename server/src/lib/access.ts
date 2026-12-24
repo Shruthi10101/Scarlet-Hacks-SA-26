@@ -1,6 +1,6 @@
 import type { Db, Tx } from './db.js'
 import type { SubjectRole } from '../generated/prisma/client.js'
-import { forbidden, notFound } from './errors.js'
+import { AppError, forbidden, notFound } from './errors.js'
 
 const rank: Record<SubjectRole, number> = { VIEWER: 1, CAREGIVER: 2, OWNER: 3 }
 
@@ -32,4 +32,11 @@ export async function requireSubjectRole(
   if (!membership) throw notFound('Subject')
   if (!hasRole(membership.role, required)) throw forbidden()
   return membership.role
+}
+
+/** When REQUIRE_VERIFIED_EMAIL is on, creating subjects or registering devices needs a verified email. */
+export async function requireVerifiedEmail(db: Db | Tx, required: boolean, accountId: string): Promise<void> {
+  if (!required) return
+  const row = await db.account.findUnique({ where: { id: accountId }, select: { emailVerifiedAt: true } })
+  if (!row?.emailVerifiedAt) throw new AppError(403, 'email_unverified', 'Verify your email address before doing this')
 }

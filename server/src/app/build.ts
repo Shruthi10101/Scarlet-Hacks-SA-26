@@ -16,10 +16,11 @@ import {
 import type { Config } from '../config/env.js'
 import { createLocalBus, createPostgresBus, type Bus } from '../lib/bus.js'
 import { systemClock, type Clock } from '../lib/clock.js'
-import { createPasswordHasher, type PasswordHasher } from '../lib/crypto.js'
+import { boundedHasher, createPasswordHasher, type PasswordHasher } from '../lib/crypto.js'
 import { createDb, type Db } from '../lib/db.js'
 import { AppError } from '../lib/errors.js'
 import { loggerOptions } from '../lib/logger.js'
+import { createMailer, type Mailer } from '../lib/mailer.js'
 import { auditRoutes } from '../modules/audit/routes.js'
 import { authRoutes } from '../modules/auth/routes.js'
 import { caregiverRoutes } from '../modules/caregivers/routes.js'
@@ -44,6 +45,7 @@ export interface BuildOptions {
   clock?: Clock
   bus?: Bus
   hasher?: PasswordHasher
+  mailer?: Mailer
   /** Overrides config.BACKGROUND_JOBS (tests drive jobs explicitly). */
   backgroundJobs?: boolean
   logger?: boolean
@@ -78,8 +80,15 @@ export async function buildApp(options: BuildOptions): Promise<App> {
     config,
     db,
     clock: options.clock ?? systemClock,
-    hasher: options.hasher ?? createPasswordHasher(config.ARGON2_MEMORY_KIB, config.ARGON2_ITERATIONS),
+    // Hashing is bounded so a burst of logins cannot exhaust memory or CPU (M3);
+    // past the queue the caller gets 503 server_busy instead of waiting forever.
+    hasher: boundedHasher(options.hasher ?? createPasswordHasher(config.ARGON2_MEMORY_KIB, config.ARGON2_ITERATIONS), {
+      concurrency: config.PASSWORD_HASH_CONCURRENCY,
+      queue: config.PASSWORD_HASH_QUEUE,
+    }),
     bus,
+    mailer: options.mailer ?? createMailer(config, server.log),
+    pending: new Set(),
   }
   server.decorate('deps', deps)
   server.decorateRequest('account', undefined)
@@ -95,7 +104,12 @@ export async function buildApp(options: BuildOptions): Promise<App> {
   server.setErrorHandler((error: FastifyError, req, reply) => {
     const send = (status: number, code: string, message: string, details?: unknown) =>
       reply.code(status).send({ error: { code, message, requestId: req.id, ...(details === undefined ? {} : { details }) } })
-    if (error instanceof AppError) return send(error.statusCode, error.code, error.message, error.details)
+    if (error instanceof AppError) {
+      const retryAfter = (error.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds
+      if (typeof retryAfter === 'number' && (error.statusCode === 429 || error.statusCode === 503))
+        reply.header('retry-after', Math.max(1, Math.ceil(retryAfter)))
+      return send(error.statusCode, error.code, error.message, error.details)
+    }
     if (hasZodFastifySchemaValidationErrors(error))
       return send(400, 'validation_error', 'Request does not match the schema', {
         issues: error.validation.slice(0, 50).map((v) => ({ path: v.instancePath || '/', message: v.message })),
@@ -119,10 +133,21 @@ export async function buildApp(options: BuildOptions): Promise<App> {
   if (config.CORS_ORIGINS.length)
     await server.register(cors, { origin: config.CORS_ORIGINS, credentials: false, maxAge: 600 })
   await server.register(rateLimit, {
-    global: true,
+    // Route limits are opt-in (config.rateLimit) and run after authentication so
+    // device limits can key on the authenticated device. The per-IP limit below
+    // runs first, for every request, so unauthenticated floods are limited too.
+    global: false,
     max: config.RATE_LIMIT_GLOBAL_PER_MINUTE,
     timeWindow: '1 minute',
     errorResponseBuilder: (_req, ctx) => new AppError(429, 'rate_limited', `Too many requests; retry in ${Math.ceil(ctx.ttl / 1000)}s`),
+  })
+  const ipLimit = server.createRateLimit({ max: config.RATE_LIMIT_GLOBAL_PER_MINUTE, timeWindow: '1 minute' })
+  server.addHook('onRequest', async (req, reply) => {
+    if ((req.routeOptions.config as { rateLimit?: unknown } | undefined)?.rateLimit === false) return
+    const result = await ipLimit(req)
+    if (result.isAllowed || !result.isExceeded) return
+    reply.header('retry-after', result.ttlInSeconds)
+    throw new AppError(429, 'rate_limited', `Too many requests; retry in ${result.ttlInSeconds}s`)
   })
   await server.register(websocket, { options: { maxPayload: 4096 } })
 
@@ -196,6 +221,9 @@ export async function buildApp(options: BuildOptions): Promise<App> {
       for (const t of timers) clearInterval(t)
       await hub.close()
       await server.close()
+      // Let in-flight email deliveries record their status (bounded wait).
+      if (deps.pending.size)
+        await Promise.race([Promise.allSettled([...deps.pending]), new Promise((r) => setTimeout(r, 6000).unref())])
       await bus.close()
       if (ownsDb) await db.$disconnect()
     },

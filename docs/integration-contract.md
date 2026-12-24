@@ -31,7 +31,7 @@ SignalCare is not a medical device. Nothing in this contract is a diagnosis, a c
 
 ## 3. Device lifecycle
 
-All device endpoints require `Authorization: Bearer scd_…`. The device credential is issued once when a caregiver registers the device, and the server stores only its SHA-256 hash.
+All device endpoints require `Authorization: Bearer scd_…`. The device credential is issued once when a caregiver registers the device, and the server stores only its SHA-256 hash. Credentials expire after `DEVICE_CREDENTIAL_TTL_DAYS` (default 90). `credentialExpiresAt` is returned at registration, by heartbeats and by `GET /v1/device/me`; see §3.3 for rotation.
 
 ```
 register (caregiver) ─► heartbeat ─► POST /v1/device/sessions ─► POST /v1/device/ingest … ─► POST /v1/device/sessions/:id/end
@@ -66,11 +66,22 @@ Availability is computed from heartbeat age on every read, so a delayed backgrou
 { "clientSessionId": "phase2-session-uuid", "sourceKind": "camera", "startedAt": "…", "configuration": { "ruleVersion": "behavior-1" } }
 ```
 
-- Requires an active consent. Without one the server returns `403 consent_required`.
+- Requires an active consent. Without one the server returns `403 consent_required`. The check runs inside the transaction that creates the session, under a lock on the consent record, so a withdrawal that commits first is always seen.
 - Idempotent on `(device, clientSessionId)`: repeating the call returns the same session with status 200. A session that has already ended returns `409 session_ended`.
 - Starting a new session ends any other active session on the device with reason `SUPERSEDED`. A device has at most one active session, enforced by a partial unique index.
 - `startedAt` must be within `max(CLOCK_SKEW_SECONDS, 60 s)` of server time. Otherwise the server returns `422 invalid_timestamp`.
 - `configuration` is a bounded JSON object (≤ 4 KiB, depth ≤ 3) for detector settings and versions.
+
+### 3.3 Credential lifetime and rotation (Phase 4b)
+
+`POST /v1/device/credential` (no body) returns `{credential, credentialExpiresAt, previousCredentialValidUntil}`.
+
+- **Rotate early.** Rotate well before `credentialExpiresAt`, for example when fewer than 7 days remain.
+- **Order of storage.** Store the new credential durably before discarding the old one.
+- **Grace period.** The credential used for the call stays valid until `previousCredentialValidUntil` (`DEVICE_CREDENTIAL_ROTATION_GRACE_SECONDS`, default 300 s; `null` when the grace period is 0).
+- **Lost response.** If the response is lost, call again with the old credential. You get another new credential, and the grace deadline is not extended.
+- **Caregiver replacement.** `POST /v1/devices/:id/credential` (caregiver) and revocation invalidate every credential of the device immediately.
+- **Expired credential.** `401 credential_expired` means the credential has expired, and the device must be paired again.
 
 `POST /v1/device/sessions/:sessionId/end` is idempotent and records end reason `DEVICE_STOPPED`. Sessions can also end with `USER_STOPPED` (a caregiver), `CONSENT_WITHDRAWN`, `DEVICE_REVOKED` or `SUPERSEDED`.
 
@@ -257,14 +268,16 @@ A device should treat `accepted` and `duplicate` as delivered, drop `rejected` r
 | Status | Code | Meaning / device action |
 |--------|------|-------------------------|
 | 400 | `validation_error` | Schema violation. `details` lists issue paths such as `observations.0.features.movement`. Fix the producer and do not retry unchanged. |
-| 401 | `unauthorized` | Missing, invalid or revoked credential. |
-| 403 | `consent_withdrawn` | Consent for this session was withdrawn. Stop sending and discard the buffer. |
-| 404 | `not_found` | The session does not exist or belongs to another device. |
+| 401 | `unauthorized` | Missing, invalid or revoked credential. A revocation that commits while a batch is in flight waits for that batch; later batches get 401. |
+| 401 | `credential_expired` | The credential passed `credentialExpiresAt`. Pair the device again. |
+| 403 | `consent_withdrawn` | Consent for this session was withdrawn. Stop sending and discard the buffer. This is decided inside the ingest transaction, so no batch is stored after a withdrawal commits. |
+| 404 | `not_found` | The session does not exist or belongs to another device. This also applies after a withdrawal with `deleteData: true`, which deletes the session. Discard the buffer. |
 | 409 | `session_closed` | The device was revoked. |
 | 409 | `batch_id_reused` | The same `batchId` was sent with a different body. Generate a new id. |
 | 409 | `batch_in_progress` | A concurrent identical request is still committing. Retry shortly. |
 | 422 | `unsupported_contract_version`, `batch_too_large` | See §2 and §4. |
-| 429 | `rate_limited` | Back off. The limit is per device credential (`RATE_LIMIT_DEVICE_PER_MINUTE`, default 240). |
+| 429 | `rate_limited` | Back off (`Retry-After`). The limit is per authenticated device (`RATE_LIMIT_DEVICE_PER_MINUTE`, default 240). A per-IP limit applies before authentication. |
+| 429 | `ingest_quota_exceeded` | The device's daily record budget (`QUOTA_INGEST_RECORDS_PER_DEVICE_PER_DAY`) would be exceeded. The whole batch was rejected. Wait `details.retryAfterSeconds` (until the next UTC midnight). |
 
 All errors share one envelope: `{"error": {"code", "message", "requestId", "details?"}}`.
 
@@ -308,7 +321,7 @@ Phase 2 keeps a personal baseline per time-of-day bucket. The device may share a
 For caregivers' clients, not devices.
 
 1. `POST /v1/realtime/tickets` with the account bearer token returns `{ticket: "sct_…", expiresAt}`. The ticket is single-use and valid for `REALTIME_TICKET_SECONDS` (default 30 s). Tickets keep long-lived tokens out of URLs and proxy logs.
-2. Connect with `GET /v1/realtime?ticket=sct_…` (WebSocket). The upgrade is refused if the ticket is invalid, expired or already used (401), or if the account already has `REALTIME_MAX_CONNECTIONS_PER_ACCOUNT` (default 5) connections open (429).
+2. Connect with `GET /v1/realtime?ticket=sct_…` (WebSocket). The upgrade is refused (401) if the ticket is invalid, expired or already used, or if its session is revoked, idle or older than the account's last password change. It is also refused (429) if the account already has `REALTIME_MAX_CONNECTIONS_PER_ACCOUNT` (default 5) connections open. Both the ticket request and the upgrade answer `503 realtime_unavailable` (with `Retry-After`) while the server's notification listener is reconnecting; retry with backoff.
 3. The server sends `{"type":"hello", connectionId, serverTime, heartbeatSeconds, topics, limits}`.
 
 **Client → server messages** (JSON text, ≤ 4 KiB, ≤ 30 messages per 10 s):
@@ -329,7 +342,7 @@ Topics are `status`, `devices`, `observations`, `events` and `reviews`. Omitting
 | `snapshot` | Immediately after subscribing to `status` or `devices`: the full subject status, so a reconnecting client doesn't depend on missed updates. |
 | `replay` | If `since` was given: events updated since then (≤ 100, with `truncated` set when more exist). Fetch the rest through `GET /v1/subjects/:id/events`. |
 | Live updates | Shape: `{type, subjectId, topic, occurredAt, notify, payload}`. `notify` applies the account's notification preferences (event types and quiet hours). Types by topic:<br>• `status`: `session.started`, `session.ended`, `monitoring.tracking`, `consent.granted`, `consent.withdrawn`, `baseline.snapshot`<br>• `devices`: `device.availability` (online, unavailable or revoked, with `meaning`)<br>• `observations`: `observation.batch`, `prediction.batch`<br>• `events`: `event.created`<br>• `reviews`: `event.acknowledged`, `event.resolved`, `event.reviewed` |
-| `subscription.revoked` | Access was removed or the subject was deleted. |
+| `subscription.revoked` | Access was removed or the subject was deleted. Before every event the server re-checks each recipient's session and membership, so this can also arrive in place of an event the account may no longer see. Periodic revalidation (`REALTIME_REVALIDATE_SECONDS`, default 30) sends it too when a membership has disappeared. |
 | `unsubscribed` | Acknowledges `unsubscribe`. |
 | `error` | `invalid_message`, `subscription_denied` (not a member, or no such subject), `subscription_limit`, `internal_error`. |
 | `pong` | Reply to `ping`. |
@@ -341,9 +354,12 @@ Topics are `status`, `devices`, `observations`, `events` and `reviews`. Omitting
 | 1000 | Normal close |
 | 1001 | Server shutting down: reconnect with backoff |
 | 1008 | Policy violation, such as the message rate limit |
+| 1012 | Service restart: the server's notification listener reconnected and may have missed updates, or an event's authorization check could not run, so the event was withheld. Reconnect with backoff and resubscribe with `since` |
 | 1013 | Client too slow: buffered output exceeded `REALTIME_MAX_BUFFERED_BYTES` |
-| 4401 | Auth session revoked, expired or idle: log in again |
+| 4401 | Auth session revoked, expired or idle, or the password was changed elsewhere: log in again |
 | 4403 | Account deleted |
+
+**Authorisation never goes stale.** A subscribe that races a membership removal answers `subscription_denied`. Open connections re-check sessions, credential versions and memberships every `REALTIME_REVALIDATE_SECONDS`, so a lost notification is corrected within that interval.
 
 **Reconnect.** Get a fresh ticket, reconnect, and resubscribe with `since` set to the last `occurredAt` the client processed. The snapshot plus replay rebuilds the client's state. The server pings every `REALTIME_PING_SECONDS` and terminates connections that miss a pong. With `REALTIME_BUS=postgres`, messages are fanned out across API instances through PostgreSQL `LISTEN/NOTIFY`.
 

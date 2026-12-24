@@ -28,6 +28,8 @@ export async function startCluster(options: {
   dir: string
   port: number
   persistent: boolean
+  /** Extra `postgres -c` style flags, e.g. to enable TLS in tests. */
+  extraFlags?: string[]
 }): Promise<EmbeddedCluster> {
   const user = 'signalcare'
   const password = 'signalcare-local-only'
@@ -40,7 +42,7 @@ export async function startCluster(options: {
     authMethod: 'scram-sha-256',
     onLog: () => {},
     onError: () => {},
-    postgresFlags: ['-c', 'max_connections=200', '-c', 'listen_addresses=127.0.0.1', '-c', 'TimeZone=UTC'],
+    postgresFlags: ['-c', 'max_connections=200', '-c', 'listen_addresses=127.0.0.1', '-c', 'TimeZone=UTC', ...(options.extraFlags ?? [])],
   })
   if (!existsSync(`${options.dir}/PG_VERSION`)) await pg.initialise()
   await pg.start()

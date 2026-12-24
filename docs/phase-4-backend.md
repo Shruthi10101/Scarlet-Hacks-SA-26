@@ -4,6 +4,8 @@ Phase 4 adds a production-oriented backend in [`server/`](../server). It receive
 
 SignalCare is not a medical device. The backend makes no diagnostic, clinical-validation, regulatory-compliance or emergency-reliability claims. Raw footage stays on the device.
 
+> **Phase 4b update.** The security audit's findings were addressed in [phase-4b-security-hardening.md](phase-4b-security-hardening.md). That phase adds transactional consent enforcement, serialized ownership changes, hardened realtime authorization, per-account throttling, quotas, device credential rotation, database TLS, account email flows and registration modes. The benchmarks below describe the Phase 4 code (`78f33fe`) and have not been re-run.
+
 ## 1. Architecture
 
 A **modular monolith**: one deployable Node.js process, internally split by domain. There are no microservices, queues or Kubernetes. PostgreSQL is the only stateful dependency.
@@ -129,7 +131,9 @@ CI ([`.github/workflows/server-checks.yml`](../.github/workflows/server-checks.y
 
 Docker was not available locally, so the `docker` job is the only place where the images and Compose are verified.
 
-## 6. Benchmarks
+## 6. Benchmarks (historical: Phase 4, commit `78f33fe`)
+
+> **Historical measurements.** Every figure in this section was measured on the Phase 4 code at `78f33fe`, before Phase 4b. They are kept as a baseline for comparison and are **not** measurements of Phase 4b. Phase 4b adds row locks to ingestion, session start and deletion, a database authorization query before each realtime delivery, and database-backed login throttling. Its performance has not been measured. The result files in `server/bench/results/` are the unmodified Phase 4 outputs.
 
 Harness: [`server/bench/run.ts`](../server/bench/run.ts) (`npm run build && npm run bench`). It starts a fresh PostgreSQL, launches the built server (`node dist/main.js`, `NODE_ENV=production`, one process, pool size 20, rate limits raised to measure capacity), creates synthetic subjects, devices and sessions through the public API, and runs each scenario.
 
@@ -137,7 +141,7 @@ Latency percentiles are exact, computed from every response. Throughput counts o
 
 **Environment.** Apple M1 (8 cores), 16 GB RAM, macOS 15.6.1 (Darwin 24.6.0), Node v25.9.0, PostgreSQL 18.7 (embedded-postgres, default settings). The load generator, API and database **shared one laptop**, alongside other running applications.
 
-### Results (run `benchmark-2026-12-23-full.json`)
+### Phase 4 results (run `benchmark-2026-12-23-full.json`)
 
 | Scenario | Load | Throughput | Latency P50 / P95 / P99 | Errors |
 |----------|------|-----------:|-------------------------|-------:|
@@ -187,8 +191,8 @@ Details are in the README.
 ## 9. Limitations and next steps
 
 - **Not deployed or load-tested on AWS.** Docker images and Compose are verified only in CI, not on a developer machine.
-- **Single process near saturation.** On this laptop, a single process nears saturation at about 1,000 device sessions. Next steps: move the ingest and heartbeat hot path from Prisma to `pg` directly (the profile suggests this is the largest CPU cost), run several processes per host, and repeat the benchmark on dedicated hardware with a tuned PostgreSQL.
-- **Email is not sent.** Email is stored as a notification channel only. There is no password reset or email verification flow, and no MFA.
+- **Single process near saturation (Phase 4 measurement).** On this laptop, the Phase 4 code (`78f33fe`) in a single process nears saturation at about 1,000 device sessions. Next steps: move the ingest and heartbeat hot path from Prisma to `pg` directly (the profile suggests this is the largest CPU cost), run several processes per host, and repeat the benchmark on dedicated hardware with a tuned PostgreSQL.
+- **Email is not sent.** Email is stored as a notification channel only. There is no password reset or email verification flow, and no MFA. *(Phase 4b adds verification and reset over a provider-independent transport; no relay is provisioned, and there is still no MFA.)*
 - **Rate limits are per process.** They become per task on ECS. A shared store (PostgreSQL or Redis) would be needed for global limits.
 - **Bounded realtime replay.** Replay is capped at 100 events per subscription. Clients fetch the rest through the REST API.
 - **Retention is not legal guidance.** It is configurable per subject, but the defaults are engineering defaults. Backups retain deleted data until the backups expire.

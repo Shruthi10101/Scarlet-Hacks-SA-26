@@ -6,7 +6,8 @@ import { audit } from '../../lib/audit.js'
 import { account, authenticateAccount } from '../../lib/auth.js'
 import { conflict, isUniqueViolation, notFound } from '../../lib/errors.js'
 import { errorResponses, subjectParams, uuid } from '../../lib/schemas.js'
-import { dataKinds, deleteSubjectData } from '../privacy/service.js'
+import { withSubject } from '../../lib/locks.js'
+import { dataKinds, deleteSubjectDataTx } from '../privacy/service.js'
 
 /** Each kind of derived data requires its own consent scope. */
 export const consentScopes = ['derived_observations', 'model_predictions', 'behavioral_events', 'baseline_snapshots'] as const
@@ -51,9 +52,8 @@ export async function consentRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const actor = account(req).accountId
       const { subjectId } = req.params
-      await requireSubjectRole(db, actor, subjectId, 'OWNER')
       try {
-        const consent = await db.$transaction(async (tx) => {
+        const consent = await withSubject(db, subjectId, actor, 'OWNER', 'update', async (tx) => {
           const row = await tx.consentRecord.create({
             data: { subjectId, basis: req.body.basis, policyVersion: req.body.policyVersion, scopes: req.body.scopes, grantedById: actor, grantedAt: clock.now() },
           })
@@ -101,9 +101,12 @@ export async function consentRoutes(app: FastifyInstance) {
     async (req) => {
       const actor = account(req).accountId
       const { subjectId, consentId } = req.params
-      await requireSubjectRole(db, actor, subjectId, 'OWNER')
       const now = clock.now()
-      const { consent, endedSessions } = await db.$transaction(async (tx) => {
+      // One transaction: withdrawal, ending sessions and the optional deletion
+      // commit together or not at all. The consent UPDATE waits for in-flight
+      // ingestion (which holds FOR SHARE on this consent row) to commit, so that
+      // data is ended or deleted here, and later batches see the withdrawal.
+      const { consent, endedSessions, deleted } = await withSubject(db, subjectId, actor, 'OWNER', 'update', async (tx) => {
         const updated = await tx.consentRecord.updateMany({
           where: { id: consentId, subjectId, withdrawnAt: null },
           data: { withdrawnAt: now, withdrawnById: actor },
@@ -114,9 +117,14 @@ export async function consentRoutes(app: FastifyInstance) {
           data: { status: 'ENDED', endedAt: now, endReason: 'CONSENT_WITHDRAWN' },
         })
         await audit(tx, { actorType: 'ACCOUNT', actorId: actor, subjectId, action: 'consent.withdrawn', targetType: 'consent', targetId: consentId, requestId: req.id, metadata: { endedSessions: ended.count, deleteData: req.body.deleteData } })
-        return { consent: await tx.consentRecord.findUniqueOrThrow({ where: { id: consentId } }), endedSessions: ended.count }
+        let deleted: Record<string, number> | null = null
+        if (req.body.deleteData) {
+          // In-flight ingestion holds FOR SHARE on the consent row, so the UPDATE
+          // above already waited for it: nothing can be committed after this.
+          deleted = await deleteSubjectDataTx(tx, subjectId, dataKinds, undefined, actor, req.id)
+        }
+        return { consent: await tx.consentRecord.findUniqueOrThrow({ where: { id: consentId } }), endedSessions: ended.count, deleted }
       })
-      const deleted = req.body.deleteData ? await deleteSubjectData(app.deps, subjectId, dataKinds, undefined, actor, req.id) : null
       bus.publish({ kind: 'subject', subjectId, topic: 'status', type: 'consent.withdrawn', occurredAt: now.toISOString(), payload: { consentId, endedSessions } })
       return { consent: present(consent), endedSessions, deleted }
     },
