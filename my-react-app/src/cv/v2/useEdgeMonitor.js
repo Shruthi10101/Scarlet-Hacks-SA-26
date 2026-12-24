@@ -3,17 +3,17 @@ import { createDetector, extractPose } from './temporalDetector.js'
 import { startResearch } from './research.js'
 
 const missing = { tracking: 'unavailable', posture: 'unknown', movement: null }
-export function useEdgeMonitor(videoRef, running, profile, research, onEvent, onFailure) {
+export function useEdgeMonitor(videoRef, running, profile, research, onEvent, onFailure, onFrame) {
   const model = useRef(null)
   const epoch = useRef(0)
   const cleanup = useRef(null)
   const [modelStatus, setStatus] = useState('idle')
   const [sample, setSample] = useState({})
   const [researchState, setResearch] = useState('')
-  const callbacks = useRef({ onEvent, onFailure })
+  const callbacks = useRef({ onEvent, onFailure, onFrame })
   useEffect(() => {
-    callbacks.current = { onEvent, onFailure }
-  }, [onEvent, onFailure])
+    callbacks.current = { onEvent, onFailure, onFrame }
+  }, [onEvent, onFailure, onFrame])
 
   function release() {
     epoch.current++
@@ -101,6 +101,7 @@ export function useEdgeMonitor(videoRef, running, profile, research, onEvent, on
         if (result) {
           if (result.interrupted) interrupt()
           const next = detector.update(pose, t)
+          callbacks.current.onFrame(!!pose, result.snapshot)
           setSample({ observation: next, snapshot: result.snapshot })
           result.events.forEach((event) => callbacks.current.onEvent(event))
           void experiment?.push({ t, width: video.videoWidth, height: video.videoHeight, landmarks })

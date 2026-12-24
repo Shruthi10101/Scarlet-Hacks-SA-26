@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import {
   subject as initialSubject,
   liveMetrics as initialLiveMetrics,
@@ -8,7 +8,7 @@ import {
   researchReferenceProfile,
 } from "../data/mockData";
 
-const AppContext = createContext(null);
+import { AppContext } from "./legacyContext";
 
 function getTimeString() {
   return new Date().toLocaleTimeString([], {
@@ -86,7 +86,7 @@ export function AppProvider({ children }) {
 
   const [caregiverLogs] = useState(initialCaregiverLogs);
 
-  const [timelineFlags, setTimelineFlags] = useState({
+  const [, setTimelineFlags] = useState({
     introLogged: false,
     lowActivityTriggered: false,
     floorPresenceTriggered: false,
@@ -478,12 +478,4 @@ export function AppProvider({ children }) {
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
-}
-
-export function useAppContext() {
-  const context = useContext(AppContext);
-  if (!context) {
-    throw new Error("useAppContext must be used within AppProvider");
-  }
-  return context;
 }

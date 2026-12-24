@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from 'react-router-dom'
 import Layout from './components/Layout'
 import OnboardingPage from './pages/OnboardingPage'
 
+const Care = lazy(() => import('./pages/CarePage'))
 const Monitoring = lazy(() => import('./pages/EdgeMonitoringPage'))
 
 class MonitoringBoundary extends Component {
@@ -32,6 +33,16 @@ export default function App() {
             <MonitoringBoundary>
               <Suspense fallback={<p role="status">Loading monitoring…</p>}>
                 <Monitoring />
+              </Suspense>
+            </MonitoringBoundary>
+          }
+        />
+        <Route
+          path="/care"
+          element={
+            <MonitoringBoundary>
+              <Suspense fallback={<p>Loading account…</p>}>
+                <Care />
               </Suspense>
             </MonitoringBoundary>
           }

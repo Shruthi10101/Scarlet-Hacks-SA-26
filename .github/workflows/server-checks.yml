@@ -1,0 +1,90 @@
+name: Server checks
+on:
+  push:
+    branches: [main, 'signalcare-v2/**']
+    paths: ['server/**', '.github/workflows/server-checks.yml']
+  pull_request:
+    paths: ['server/**', '.github/workflows/server-checks.yml']
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: signalcare
+          POSTGRES_PASSWORD: signalcare
+          POSTGRES_DB: signalcare_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U signalcare -d signalcare_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://signalcare:signalcare@localhost:5432/signalcare_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run db:generate
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Migration matches schema
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          npx prisma migrate deploy
+          npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+      - run: npm test
+      - run: npm run build
+      - name: OpenAPI document is current
+        run: |
+          npm run openapi
+          git diff --exit-code -- ../docs/openapi.json
+
+  # Docker is not available on the development machine, so CI is where the
+  # images and the Compose stack are verified end to end.
+  docker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build migrate and runtime images
+        run: |
+          docker build --target migrate -t signalcare-server:migrate .
+          docker build --target runtime -t signalcare-server:runtime .
+          docker image ls signalcare-server
+      - name: Runtime image runs as a non-root user
+        run: test "$(docker image inspect -f '{{.Config.User}}' signalcare-server:runtime)" = node
+      - name: Compose stack starts, migrates and serves requests
+        run: |
+          docker compose up -d --build
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/health/ready; then echo; break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:3000/health/ready | grep -q '"migrations":1'
+          test "$(docker compose ps -a --format '{{.ExitCode}}' migrate)" = 0
+          # Exercises argon2id (native binary) and the database inside the container.
+          code=$(curl -s -o /tmp/register.json -w '%{http_code}' -X POST http://127.0.0.1:3000/v1/auth/register \
+            -H 'content-type: application/json' \
+            -d '{"email":"ci-smoke@signalcare.invalid","password":"ci smoke password only","displayName":"CI"}')
+          cat /tmp/register.json; echo
+          test "$code" = 201
+      - name: Compose logs
+        if: always()
+        run: docker compose logs --no-color
+      - name: Stop stack
+        if: always()
+        run: docker compose down -v

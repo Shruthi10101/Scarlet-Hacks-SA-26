@@ -1,0 +1,12 @@
+{
+  "_fixture": "SYNTHETIC invalid payload: a calibrated probability outside [0, 1].",
+  "expectedPath": "predictions.0.score",
+  "payload": {
+    "contractVersion": "1.0",
+    "batchId": "invalid-probability",
+    "sessionId": "8b0f0e7e-5b7c-4b7b-9a51-1f2d7d4f3a10",
+    "predictions": [
+      { "predictionId": "p", "modelId": "m", "modelVersion": "1", "featureSchemaVersion": "f", "label": "x", "score": 1.7, "scoreKind": "calibrated_probability", "startedAt": "2026-12-01T10:00:00Z", "endedAt": "2026-12-01T10:00:01Z" }
+    ]
+  }
+}

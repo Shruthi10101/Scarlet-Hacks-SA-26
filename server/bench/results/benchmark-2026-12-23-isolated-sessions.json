@@ -1,0 +1,220 @@
+{
+  "generatedAt": "2026-12-23T22:22:09.354Z",
+  "label": "isolated-sessions",
+  "scenariosRun": [
+    "realistic",
+    "stress"
+  ],
+  "disclaimer": "Synthetic workload on a single development machine. Load generator, API and PostgreSQL share the same CPU; results are indicative, not production capacity.",
+  "hardware": {
+    "cpu": "Apple M1",
+    "cores": 8,
+    "memoryGb": 16,
+    "platform": "Darwin 24.6.0 arm64"
+  },
+  "software": {
+    "node": "v25.9.0",
+    "postgres": "18.7",
+    "postgresSource": "embedded-postgres (default settings, TimeZone=UTC)"
+  },
+  "configuration": {
+    "durationS": 15,
+    "connections": 50,
+    "sessions": 200,
+    "batch": 10,
+    "sustainS": 60,
+    "realisticSessions": 1000,
+    "realisticBatchEveryS": 5,
+    "realisticHeartbeatEveryS": 15,
+    "stressS": 30,
+    "warmupS": 30,
+    "sustainObservations": 5,
+    "wsClients": 50,
+    "wsEvents": 400,
+    "wsRatePerS": 20,
+    "duplicateBatches": 1000,
+    "server": {
+      "NODE_ENV": "production",
+      "DATABASE_POOL_MAX": 20,
+      "LOG_LEVEL": "warn",
+      "rateLimits": "raised to measure capacity",
+      "processes": 1
+    }
+  },
+  "idleRssMb": {
+    "server": 175,
+    "postgresUpperBound": 87
+  },
+  "scenarios": [
+    {
+      "name": "Concurrent sessions at device cadence: 1000 sessions, each 1 batch (5 observations) per 5s and 1 heartbeat per 15s, staggered",
+      "durationSeconds": 60,
+      "offeredRequestsPerSecond": 267,
+      "latencyByWindowMs": {
+        "0-15s": {
+          "count": 3998,
+          "p50": 9.47,
+          "p95": 506.77,
+          "p99": 652.3,
+          "max": 735.51,
+          "mean": 120.78
+        },
+        "15-30s": {
+          "count": 4000,
+          "p50": 976.24,
+          "p95": 2754.56,
+          "p99": 2843.47,
+          "max": 2894.94,
+          "mean": 1136.36
+        },
+        "30-45s": {
+          "count": 4002,
+          "p50": 19.61,
+          "p95": 557.14,
+          "p99": 653.5,
+          "max": 720.41,
+          "mean": 117.94
+        },
+        "45-60s": {
+          "count": 3998,
+          "p50": 524.09,
+          "p95": 1290.52,
+          "p99": 1359.85,
+          "max": 1385.46,
+          "mean": 479.7
+        }
+      },
+      "clientConnections": 64,
+      "failures": 0,
+      "requests": 16000,
+      "heartbeatLatencyMs": {
+        "count": 4000,
+        "p50": 385.07,
+        "p95": 2106.12,
+        "p99": 2526.9,
+        "max": 2872.74,
+        "mean": 531.7
+      },
+      "ingestLatencyMs": {
+        "count": 12000,
+        "p50": 132.29,
+        "p95": 2171.53,
+        "p99": 2795.59,
+        "max": 2894.94,
+        "mean": 440.95
+      },
+      "warmupExcluded": {
+        "seconds": 30,
+        "failures": 0,
+        "ingestLatencyMs": {
+          "count": 6000,
+          "p50": 3.65,
+          "p95": 288.53,
+          "p99": 381.11,
+          "max": 414.49,
+          "mean": 55.01
+        },
+        "heartbeatLatencyMs": {
+          "count": 2000,
+          "p50": 85.84,
+          "p95": 345.27,
+          "p99": 387.33,
+          "max": 403.37,
+          "mean": 124.78
+        }
+      },
+      "resources": {
+        "wallSeconds": 60.1,
+        "serverCpuPercentOfOneCore": 74.9,
+        "postgresCpuPercentOfOneCore": 57.3,
+        "serverPeakRssMb": 336.8,
+        "postgresPeakRssMbUpperBound": 819.4,
+        "postgresWalMb": 80,
+        "postgresFullPageImages": 47,
+        "postgresCheckpoints": 0,
+        "postgresRequestedCheckpoints": 0,
+        "postgresCheckpointWriteSyncMs": 0
+      }
+    },
+    {
+      "name": "Stress: 200 sessions, each 1 heartbeat + 1 batch (5 observations) every second, staggered",
+      "durationSeconds": 30,
+      "offeredRequestsPerSecond": 400,
+      "latencyByWindowMs": {
+        "0-15s": {
+          "count": 6002,
+          "p50": 343.93,
+          "p95": 689.05,
+          "p99": 767.62,
+          "max": 789.98,
+          "mean": 322.02
+        },
+        "15-30s": {
+          "count": 5998,
+          "p50": 3.75,
+          "p95": 244.95,
+          "p99": 343.39,
+          "max": 369.31,
+          "mean": 25.99
+        }
+      },
+      "clientConnections": 64,
+      "failures": 0,
+      "requests": 12000,
+      "heartbeatLatencyMs": {
+        "count": 6000,
+        "p50": 5.93,
+        "p95": 634.34,
+        "p99": 748.25,
+        "max": 789.98,
+        "mean": 171
+      },
+      "ingestLatencyMs": {
+        "count": 6000,
+        "p50": 7.71,
+        "p95": 645.8,
+        "p99": 765.11,
+        "max": 788.93,
+        "mean": 177.1
+      },
+      "warmupExcluded": {
+        "seconds": 10,
+        "failures": 0,
+        "ingestLatencyMs": {
+          "count": 2000,
+          "p50": 31.57,
+          "p95": 410.33,
+          "p99": 476.37,
+          "max": 500.82,
+          "mean": 120.5
+        }
+      },
+      "resources": {
+        "wallSeconds": 30.1,
+        "serverCpuPercentOfOneCore": 75.5,
+        "postgresCpuPercentOfOneCore": 60.8,
+        "serverPeakRssMb": 327,
+        "postgresPeakRssMbUpperBound": 940.9,
+        "postgresWalMb": 43,
+        "postgresFullPageImages": 7,
+        "postgresCheckpoints": 0,
+        "postgresRequestedCheckpoints": 0,
+        "postgresCheckpointWriteSyncMs": 0
+      }
+    }
+  ],
+  "finalRowCounts": [
+    {
+      "relname": "behavioral_events",
+      "n_live_tup": "0"
+    },
+    {
+      "relname": "ingest_batches",
+      "n_live_tup": "25881"
+    },
+    {
+      "relname": "observations",
+      "n_live_tup": "129700"
+    }
+  ]
+}

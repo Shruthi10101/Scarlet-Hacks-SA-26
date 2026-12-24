@@ -1,0 +1,12 @@
+{
+  "_fixture": "SYNTHETIC invalid payload: window ends before it starts.",
+  "expectedPath": "observations.0.endedAt",
+  "payload": {
+    "contractVersion": "1.0",
+    "batchId": "invalid-interval",
+    "sessionId": "8b0f0e7e-5b7c-4b7b-9a51-1f2d7d4f3a10",
+    "observations": [
+      { "observationId": "o", "featureSchemaVersion": "custom.v1", "startedAt": "2026-12-01T10:01:00Z", "endedAt": "2026-12-01T10:00:00Z", "coverage": 0.5, "trackingQuality": null, "features": { "x": 1 } }
+    ]
+  }
+}

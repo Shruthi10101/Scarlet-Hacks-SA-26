@@ -10,7 +10,7 @@ import {
   Legend,
 } from "recharts";
 import SectionCard from "../components/SectionCard";
-import { useAppContext } from "../context/AppContext";
+import { useAppContext } from "../context/legacyContext";
 
 const STORAGE_KEY = "signalcare_caregiver_uploaded_logs";
 const DAY_ORDER = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -67,14 +67,9 @@ function avg(arr) {
 export default function CaregiverInputPage() {
   const { caregiverLogs } = useAppContext();
 
-  const [uploadedLogs, setUploadedLogs] = useState([]);
+  const [uploadedLogs, setUploadedLogs] = useState(() => JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"));
   const [manual, setManual] = useState({ day: "Mon", appetite: "", interaction: "" });
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) setUploadedLogs(JSON.parse(saved));
-  }, []);
 
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(uploadedLogs));

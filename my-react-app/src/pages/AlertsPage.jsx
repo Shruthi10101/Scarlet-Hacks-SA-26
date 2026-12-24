@@ -1,6 +1,6 @@
 import React from "react";
 import SectionCard from "../components/SectionCard";
-import { useAppContext } from "../context/AppContext";
+import { useAppContext } from "../context/legacyContext";
 
 function AlertCard({ alert }) {
   const levelClass =

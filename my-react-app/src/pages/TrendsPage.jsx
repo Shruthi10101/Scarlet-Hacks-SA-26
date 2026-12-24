@@ -10,7 +10,7 @@ import {
   Legend,
 } from "recharts";
 import SectionCard from "../components/SectionCard";
-import { useAppContext } from "../context/AppContext";
+import { useAppContext } from "../context/legacyContext";
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));

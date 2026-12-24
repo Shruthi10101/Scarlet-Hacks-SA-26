@@ -2,9 +2,13 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Camera, Upload, ShieldCheck, Activity } from 'lucide-react'
 import { useEdgeMonitor } from '../cv/v2/useEdgeMonitor.js'
 import { createSource } from '../cv/behavior/source.ts'
+import { edgeSession } from '../services/edgeSession.js'
 import './EdgeMonitoringPage.css'
 
-export default function EdgeMonitoringPage() {
+export default function EdgeMonitoringPage({ sharing }) {
+  const remote = useRef(null)
+  const [sync, setSync] = useState('Sharing inactive')
+
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const urlRef = useRef(null)
@@ -16,18 +20,22 @@ export default function EdgeMonitoringPage() {
   const [consent, setConsent] = useState(false)
   const [error, setError] = useState('')
   const [events, setEvents] = useState([])
-  const [profile, setProfile] = useState(createSource)
+  const [profile, setProfile] = useState(() => createSource(sharing?.subjectId))
   const [paused, setPaused] = useState(false)
   const { modelStatus, observation, snapshot, prepareSource, stopModel, researchState } = useEdgeMonitor(
     videoRef,
     running,
     profile,
     research,
-    (event) => setEvents((prev) => [event, ...prev].slice(0, 100)),
+    (event) => {
+      remote.current?.event(event)
+      setEvents((prev) => [event, ...prev].slice(0, 100))
+    },
     () => {
       stop()
       setError('Pose processing failed. Reconnect the source to retry.')
     },
+    (tracked, snap) => remote.current?.frame(tracked, snap, profile),
   )
   const disabled = !consent || pending || running
 
@@ -48,12 +56,27 @@ export default function EdgeMonitoringPage() {
 
   function resetSession(starting = false) {
     stop(starting)
-    setProfile(createSource())
+    setProfile(createSource(sharing?.subjectId))
     setError('')
     setEvents([])
   }
 
-  function stop(starting = false) {
+  function stop(starting = false, flush = false) {
+    const session = remote.current
+    remote.current = null
+    if (session) {
+      const token = sourceEpoch.current + 1
+      setSync('Ending session')
+      session
+        .close(!flush)
+        .then(() => {
+          if (token === sourceEpoch.current) setSync('Sharing stopped')
+        })
+        .catch(() => {
+          if (token === sourceEpoch.current)
+            setSync('Sync or session end unconfirmed. Check session history.')
+        })
+    }
     if (!starting) setResearch(false)
     stopModel()
     setPaused(false)
@@ -84,6 +107,8 @@ export default function EdgeMonitoringPage() {
   }, [])
   useEffect(
     () => () => {
+      void remote.current?.close().catch(() => {})
+      remote.current = null
       sourceEpoch.current++
       streamRef.current?.getTracks().forEach((t) => t.stop())
       if (urlRef.current) URL.revokeObjectURL(urlRef.current)
@@ -124,6 +149,17 @@ export default function EdgeMonitoringPage() {
       videoRef.current.srcObject = stream
       await videoRef.current.play()
       if (epoch === sourceEpoch.current) {
+        if (sharing) {
+          setSync('Checking device and consent')
+          remote.current = edgeSession(sharing, setSync, (message) => {
+            if (epoch === sourceEpoch.current) {
+              stop()
+              setError(message)
+            }
+          })
+          await remote.current.start(videoRef.current)
+          if (epoch !== sourceEpoch.current) return
+        }
         setSource('camera')
         setPending(false)
         setRunning(true)
@@ -202,8 +238,8 @@ export default function EdgeMonitoringPage() {
         </span>
       </header>
       <div className="edge-notice">
-        Local session only · Backend disconnected. Automatic fall alerts and emergency notifications are
-        disabled. Observations are experimental and require human review.
+        {sharing ? sync : 'Local session only · Backend disconnected.'} Automatic fall alerts and
+        emergency notifications are disabled. Observations are experimental and require human review.
       </div>
       <section className="edge-panel">
         <div className="edge-panel-heading">
@@ -270,19 +306,25 @@ export default function EdgeMonitoringPage() {
           <button disabled={disabled} onClick={startCamera}>
             <Camera size={17} /> Connect camera
           </button>
-          <label className={`edge-upload ${disabled ? 'disabled' : ''}`}>
-            <Upload size={17} /> Open local video
-            <input
-              type="file"
-              accept="video/*"
-              disabled={disabled}
-              onChange={(e) => {
-                startFile(e.target.files?.[0])
-                e.target.value = ''
-              }}
-            />
-          </label>
-          <button className="edge-secondary" onClick={() => stop()} disabled={!running && !pending}>
+          {!sharing && (
+            <label className={`edge-upload ${disabled ? 'disabled' : ''}`}>
+              <Upload size={17} /> Open local video
+              <input
+                type="file"
+                accept="video/*"
+                disabled={disabled}
+                onChange={(e) => {
+                  startFile(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          )}
+          <button
+            className="edge-secondary"
+            onClick={() => stop(false, true)}
+            disabled={!running && !pending}
+          >
             Stop & release source
           </button>
         </div>
@@ -403,7 +445,9 @@ export default function EdgeMonitoringPage() {
           <h2>
             <Activity size={18} /> Session observations
           </h2>
-          <span className="edge-muted">{events.length} events · in-memory only</span>
+          <span className="edge-muted">
+            {events.length} events · {sharing ? 'session view' : 'in-memory only'}
+          </span>
         </div>
         {events.length === 0 ? (
           <p className="edge-muted">
@@ -436,23 +480,33 @@ export default function EdgeMonitoringPage() {
                   </p>
                 </>
               )}
-              <div className="edge-actions">
-                {['observed', 'dismissed', 'uncertain'].map((review) => (
-                  <button
-                    key={review}
-                    className="edge-secondary"
-                    aria-pressed={event.review === review}
-                    onClick={() =>
-                      setEvents((prev) =>
-                        prev.map((item) => (item.id === event.id ? { ...item, review } : item)),
-                      )
-                    }
-                  >
-                    {review}
-                  </button>
-                ))}
-              </div>
-              <span className="edge-muted">Review: {event.review}</span>
+              {sharing ? (
+                <p>
+                  {event.experimental
+                    ? 'Research only · no alert'
+                    : 'Review synchronized events in history below.'}
+                </p>
+              ) : (
+                <>
+                  <div className="edge-actions">
+                    {['observed', 'dismissed', 'uncertain'].map((review) => (
+                      <button
+                        key={review}
+                        className="edge-secondary"
+                        aria-pressed={event.review === review}
+                        onClick={() =>
+                          setEvents((prev) =>
+                            prev.map((item) => (item.id === event.id ? { ...item, review } : item)),
+                          )
+                        }
+                      >
+                        {review}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="edge-muted">Review: {event.review}</span>
+                </>
+              )}
             </article>
           ))
         )}

@@ -3,8 +3,8 @@ import { defaults, valid, type Pose } from './windows.ts'
 
 // The monitoring page has no trusted identity signal. Never resume a prior
 // person's profile, even if the same camera or file is selected again.
-export function createSource() {
-  let profile = createProfile(crypto.randomUUID())
+export function createSource(subjectId?: string) {
+  let profile = createProfile(subjectId ?? crypto.randomUUID())
   let session = profile.session()
   let last = -1
   let tracked = false
@@ -13,13 +13,14 @@ export function createSource() {
 
   function restart() {
     profile.reset()
-    profile = createProfile(crypto.randomUUID())
+    profile = createProfile(subjectId ?? crypto.randomUUID())
     profile.pause(paused)
     session = profile.session()
     tracked = false
   }
 
   return {
+    baseline: () => profile.baseline(),
     pause(value: boolean) {
       paused = value
       profile.pause(value)

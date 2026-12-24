@@ -197,6 +197,17 @@ export function createProfile(subjectId: string, options: Partial<Config> = {}, 
     }
   }
   return {
+    baseline(hour = 0) {
+      const bucketIndex = Math.floor(hour / c.bucketHours)
+      const rows = groups[bucketIndex]
+      return {
+        baselineVersion: version + '/' + bucketIndex,
+        bucketIndex, bucketHours: c.bucketHours, sampleCount: rows.length,
+        requiredSamples: c.samples, mature: rows.length === c.samples,
+        statistics: rows.length ? Object.fromEntries(statistics(rows, c).map(({ key, reference, scale }) =>
+          [key, { reference, scale }])) : {},
+      }
+    },
     progress(hour = 0) {
       if (!Number.isFinite(hour) || hour < 0 || hour >= 24) throw new RangeError('Invalid local hour')
       const rows = groups[Math.floor(hour / c.bucketHours)]

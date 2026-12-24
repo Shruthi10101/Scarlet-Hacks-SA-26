@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit --strict --noUnusedLocals --noUnusedParameters --target es2023 --module nodenext --allowImportingTsExtensions --skipLibCheck src/cv/behavior/*.ts",
     "benchmark": "node --expose-gc evaluation/benchmark.js",
     "dev:research": "vite --mode research --host 127.0.0.1",
-    "test:e2e": "node tests/browser/monitoring.js"
+    "test:e2e": "node tests/browser/monitoring.js",
+    "test:fullstack": "node tests/browser/fullstack.js"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.34",
