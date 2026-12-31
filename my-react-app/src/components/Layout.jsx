@@ -1,11 +1,14 @@
 import { NavLink } from 'react-router-dom'
 import { Activity, Sparkles, Video } from 'lucide-react'
 
+// Set VITE_CONNECTED_CARE=off for a static demo that has no backend.
+const connectedCare = import.meta.env.VITE_CONNECTED_CARE !== 'off'
+
 export default function Layout({ children }) {
   const navItems = [
     { to: '/onboarding', label: 'Getting started', icon: <Sparkles size={18} /> },
     { to: '/monitoring', label: 'Local monitoring', icon: <Video size={18} /> },
-    { to: '/care', label: 'Connected care', icon: <Activity size={18} /> },
+    ...(connectedCare ? [{ to: '/care', label: 'Connected care', icon: <Activity size={18} /> }] : []),
   ]
   return (
     <div className="app-shell">
