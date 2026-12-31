@@ -1,0 +1,12 @@
+{
+  "_fixture": "SYNTHETIC invalid payload: registered feature schema signalcare.window.v1 is validated strictly (negative value, missing field).",
+  "expectedPath": "observations.0.features",
+  "payload": {
+    "contractVersion": "1.0",
+    "batchId": "invalid-window",
+    "sessionId": "8b0f0e7e-5b7c-4b7b-9a51-1f2d7d4f3a10",
+    "observations": [
+      { "observationId": "o", "featureSchemaVersion": "signalcare.window.v1", "startedAt": "2026-12-01T10:00:00Z", "endedAt": "2026-12-01T10:00:30Z", "coverage": 0.5, "trackingQuality": 0.8, "features": { "windowSeconds": 30, "movement": -0.2 } }
+    ]
+  }
+}

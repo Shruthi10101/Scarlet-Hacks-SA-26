@@ -1,0 +1,19 @@
+# Static demo on Render: New > Blueprint > pick this repo.
+# Local monitoring runs entirely in the browser, so this deploys no API or database.
+# Connected care needs the server (see server/README.md) and is hidden here.
+services:
+  - type: web
+    name: signalcare
+    runtime: static
+    rootDir: my-react-app
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: VITE_CONNECTED_CARE
+        value: "off"

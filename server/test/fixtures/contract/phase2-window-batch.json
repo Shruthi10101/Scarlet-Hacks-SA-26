@@ -1,0 +1,89 @@
+{
+  "_fixture": "SYNTHETIC. Hand-written to mirror Phase 2 output shapes. Not derived from any person or recording.",
+  "_maps": "observations[] <- windows.ts Summary (30 s); events[0] <- engine.ts BehaviorEvent; events[1] <- temporalDetector.js possible_fall",
+  "payload": {
+    "contractVersion": "1.0",
+    "batchId": "fixture-batch-phase2-0001",
+    "sessionId": "8b0f0e7e-5b7c-4b7b-9a51-1f2d7d4f3a10",
+    "sentAt": "2026-12-01T10:05:01.250Z",
+    "observations": [
+      {
+        "observationId": "obs-0001",
+        "featureSchemaVersion": "signalcare.window.v1",
+        "startedAt": "2026-12-01T10:03:30.000Z",
+        "endedAt": "2026-12-01T10:04:00.000Z",
+        "mediaStartMs": 180000,
+        "mediaEndMs": 210000,
+        "coverage": 0.967,
+        "trackingQuality": 0.871,
+        "features": {
+          "windowSeconds": 30,
+          "activeSeconds": 11.2,
+          "inactiveSeconds": 17.8,
+          "missingSeconds": 1.0,
+          "orientationSeconds": { "upright": 26.4, "inclined": 2.1, "horizontal": 0.5 },
+          "movement": 0.183,
+          "variability": 0.074,
+          "stillSeconds": 8.9,
+          "transitions": 2.07
+        }
+      },
+      {
+        "observationId": "obs-0002",
+        "featureSchemaVersion": "signalcare.window.v1",
+        "startedAt": "2026-12-01T10:04:00.000Z",
+        "endedAt": "2026-12-01T10:04:30.000Z",
+        "mediaStartMs": 210000,
+        "mediaEndMs": 240000,
+        "coverage": 0.0,
+        "trackingQuality": null,
+        "features": {
+          "windowSeconds": 30,
+          "activeSeconds": 0,
+          "inactiveSeconds": 0,
+          "missingSeconds": 30,
+          "orientationSeconds": null,
+          "movement": null,
+          "variability": null,
+          "stillSeconds": null,
+          "transitions": null
+        }
+      }
+    ],
+    "events": [
+      {
+        "eventId": "3f9a7c1e-2d64-4c1b-8f0e-6a5b4c3d2e1f",
+        "eventType": "behavior.movement",
+        "detector": { "kind": "rule", "id": "behavior", "version": "behavior-1" },
+        "baselineVersion": "0c9e8d7f-6a5b-4c3d-9e1f-2a3b4c5d6e7f/0",
+        "featureSchemaVersion": "signalcare.window.v1",
+        "startedAt": "2026-12-01T10:03:00.000Z",
+        "endedAt": "2026-12-01T10:04:00.000Z",
+        "mediaStartMs": 150000,
+        "mediaEndMs": 210000,
+        "observedValue": 0.021,
+        "referenceValue": 0.236,
+        "score": -4.35,
+        "scoreKind": "robust_deviation",
+        "coverage": 0.95,
+        "summary": "Low movement across 2 consecutive 30s windows"
+      },
+      {
+        "eventId": "fall-8b0f0e7e-1",
+        "eventType": "transition.possible_fall",
+        "detector": { "kind": "rule", "id": "temporal-transition", "version": "phase1-temporal-1" },
+        "startedAt": "2026-12-01T10:04:41.100Z",
+        "endedAt": "2026-12-01T10:04:42.300Z",
+        "mediaEndMs": 252300,
+        "scoreKind": "none",
+        "summary": "Fall-like transition: descent followed by a sustained horizontal torso",
+        "evidence": {
+          "descentTorsoLengths": 0.82,
+          "initialTorsoAngle": 12.5,
+          "currentTorsoAngle": 78.0,
+          "horizontalDurationMs": 760
+        }
+      }
+    ]
+  }
+}

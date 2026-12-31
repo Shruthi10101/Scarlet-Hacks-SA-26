@@ -1,14 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useRef } from "react";
 import {
   Activity,
   MoonStar,
   Users,
   Utensils,
-  Siren,
 } from "lucide-react";
 import MetricCard from "../components/MetricCard";
 import SectionCard from "../components/SectionCard";
-import { useAppContext } from "../context/AppContext";
+import { useAppContext } from "../context/legacyContext";
 import { usePoseMonitor } from "../cv/types/usePoseMonitor";
 
 function formatSeconds(totalSeconds) {
@@ -19,12 +18,9 @@ function formatSeconds(totalSeconds) {
 
 export default function MonitoringPage() {
   const videoRef = useRef(null);
-  const lastFallAlertRef = useRef(0);
   const activityHistoryRef = useRef([]);
-  const [liveFallBanner, setLiveFallBanner] = useState(false);
 
   const {
-    subject,
     sessionRunning,
     sessionSeconds,
     incrementSessionTime,
@@ -33,16 +29,15 @@ export default function MonitoringPage() {
     resetSession,
     liveMetrics,
     setLiveMetrics,
-    activeUrgentAlert,
-    simulateFall,
   } = useAppContext();
 
+  const advance = useEffectEvent(incrementSessionTime);
   const poseState = usePoseMonitor(videoRef, sessionRunning);
 
   useEffect(() => {
     if (!sessionRunning) return;
     const timer = setInterval(() => {
-      incrementSessionTime();
+      advance();
     }, 1000);
     return () => clearInterval(timer);
   }, [sessionRunning]);
@@ -89,29 +84,11 @@ export default function MonitoringPage() {
       activityHistoryRef.current.reduce((a, b) => a + b, 0) /
       activityHistoryRef.current.length;
 
-    const prev = liveMetrics.activity || 0;
-
-    const activity = Math.max(
-      10,
-      Math.round(prev * 0.6 + avg * 0.4)
-    );
-
     setLiveMetrics((p) => ({
       ...p,
-      activity,
+      activity: Math.max(10, Math.round((p.activity || 0) * 0.6 + avg * 0.4)),
     }));
-
-    // 🔴 FALL DETECTION
-    if (poseState.fallDetected && lastFallAlertRef.current === 0) {
-      lastFallAlertRef.current = 1;
-      setLiveFallBanner(true);
-      simulateFall();
-    }
-
-    if (!poseState.fallDetected) {
-      lastFallAlertRef.current = 0;
-    }
-  }, [poseState]);
+  }, [poseState, setLiveMetrics]);
 
   function onReset() {
     const video = videoRef.current;
@@ -120,8 +97,6 @@ export default function MonitoringPage() {
       video.currentTime = 0;
     }
     resetSession();
-    lastFallAlertRef.current = 0;
-    setLiveFallBanner(false);
     activityHistoryRef.current = [];
   }
 
@@ -134,16 +109,6 @@ export default function MonitoringPage() {
 
   return (
     <div className="page">
-      {(liveFallBanner || activeUrgentAlert) && (
-        <div className="alert-banner">
-          <Siren size={18} />
-          <div>
-            <strong>Possible fall detected</strong>
-            <p>Immediate caregiver attention recommended</p>
-          </div>
-        </div>
-      )}
-
       <SectionCard title="Live Monitoring">
         <div className="monitor-grid">
           {/* VIDEO */}

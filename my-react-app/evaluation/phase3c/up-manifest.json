@@ -1,0 +1,103 @@
+{
+  "source": "https://sites.google.com/up.edu.mx/har-up/p%C3%A1gina-principal",
+  "records": [
+    {
+      "subject": 6,
+      "activity": 1,
+      "trial": 1,
+      "camera": 1,
+      "urlSha256": "656c0923588da8df5c8734c88c67ee0f126d68552968efc75f45c4a256aaa6e7",
+      "status": 200,
+      "bytes": 78659506,
+      "type": "application/octet-stream"
+    },
+    {
+      "subject": 6,
+      "activity": 8,
+      "trial": 1,
+      "camera": 1,
+      "urlSha256": "b2137f7b627ed25c717a1b86dde9bc26fc838e9a25f2185b86988b33db3226ae",
+      "status": 200,
+      "bytes": 0,
+      "type": "text/html",
+      "metadataBytes": 449957642
+    },
+    {
+      "subject": 9,
+      "activity": 1,
+      "trial": 1,
+      "camera": 1,
+      "urlSha256": "728f6183e0151ade6a439d78f7598984fa13684a1f58d7256fc544252f7a81ae",
+      "status": 200,
+      "bytes": 94736075,
+      "type": "application/octet-stream"
+    },
+    {
+      "subject": 9,
+      "activity": 8,
+      "trial": 1,
+      "camera": 1,
+      "urlSha256": "7113a017cc7ceb893ad897be35ed286dd94155e86776e0bf477a28004d74a865",
+      "status": 200,
+      "bytes": 0,
+      "type": "text/html",
+      "metadataBytes": 554985575
+    },
+    {
+      "subject": 13,
+      "activity": 1,
+      "trial": 1,
+      "camera": 1,
+      "urlSha256": "00744973a6332d36d01ba769e6029a973c4e467c8b6505923b8ba3ff60c7424d",
+      "status": 200,
+      "bytes": 91778691,
+      "type": "application/octet-stream"
+    },
+    {
+      "subject": 13,
+      "activity": 8,
+      "trial": 1,
+      "camera": 1,
+      "urlSha256": "9bb4fa59862e410e91ecb0e29c37096fda5d91afb67790e8188322d9c18f9e92",
+      "status": 200,
+      "bytes": 0,
+      "type": "text/html",
+      "metadataBytes": 565418481
+    },
+    {
+      "subject": 17,
+      "activity": 1,
+      "trial": 1,
+      "camera": 1,
+      "urlSha256": "274885ed51664a9bb04a14027ba3c943aa9b4ce02f2057018a6a215c5a57c999",
+      "status": 200,
+      "bytes": 87160497,
+      "type": "application/octet-stream"
+    },
+    {
+      "subject": 17,
+      "activity": 8,
+      "trial": 1,
+      "camera": 1,
+      "urlSha256": "a4d853b05ac0a93676732f292ffbe92fe47c35f557c401da2cccda555f67f442",
+      "status": 200,
+      "bytes": 0,
+      "type": "text/html",
+      "metadataBytes": 536835354
+    }
+  ],
+  "status": "Sealed. No payload retrieval or scoring without verified usage permission and direct access.",
+  "protocol": "causal-v1",
+  "schema": "coco17-motion-21-v1",
+  "modelSha256": "03518ca58b9644bf08391bdc9300cac03e6717e945e90a72446b6e1ab1aed77d",
+  "preprocessSha256": "53d5738e22c8579b4eabab4d7c73c945f10648ee503394c2e0baad3c5ab692c0",
+  "policy": {
+    "windowMs": 1600,
+    "minCoverage": 0.8,
+    "alpha": 0.5,
+    "enter": 0.7,
+    "exit": 0.4,
+    "confirmMs": 200,
+    "recoverMs": 500
+  }
+}

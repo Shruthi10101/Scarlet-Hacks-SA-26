@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "dataset": "URFD cam0 RGB preview",
+  "source": "https://fenix.ur.edu.pl/mkepski/ds/uf.html",
+  "license": "CC BY-NC-SA 4.0",
+  "sha256Inventory": "c85558e05ee169973c416c5b47cb166a9491cc2112ce85c58b9326178d231919",
+  "runtime": {
+    "chrome": "Google Chrome 159.0.8154.113",
+    "node": "v25.9.0",
+    "platform": "darwin",
+    "cpu": "Apple M1",
+    "tasksVision": "0.10.34",
+    "modelHash": "59929e1d1ee95287735ddd833b19cf4ac46d29bc7afddbbf6753c459690d574a",
+    "stepMs": 100
+  },
+  "sequences": 70,
+  "unusable": 0,
+  "inferenceErrors": 0,
+  "lowVisibility": 0,
+  "smallTorso": 178,
+  "all": {
+    "original": {
+      "tp": 29,
+      "tn": 18,
+      "fp": 22,
+      "fn": 1,
+      "evaluated": 70,
+      "fallAbstain": 0,
+      "adlAbstain": 0,
+      "precision": 0.5686274509803921,
+      "recall": 0.9666666666666667,
+      "f1": 0.7160493827160493,
+      "specificity": 0.45,
+      "fpr": 0.55,
+      "positiveFractionAllFalls": 0.9666666666666667,
+      "positiveFractionAllADLs": 0.55,
+      "wilson95": {
+        "precision": [
+          0.43265302109302245,
+          0.6949876389209046
+        ],
+        "recall": [
+          0.8332960900859082,
+          0.9940914096183874
+        ],
+        "specificity": [
+          0.3070530781090492,
+          0.6017090820106794
+        ],
+        "fpr": [
+          0.39829091798932054,
+          0.6929469218909508
+        ]
+      },
+      "frames": 4004,
+      "valid": 3195,
+      "missing": 809,
+      "availability": 0.797952047952048
+    },
+    "temporal": {
+      "tp": 8,
+      "tn": 40,
+      "fp": 0,
+      "fn": 22,
+      "evaluated": 70,
+      "fallAbstain": 0,
+      "adlAbstain": 0,
+      "precision": 1,
+      "recall": 0.26666666666666666,
+      "f1": 0.42105263157894735,
+      "specificity": 1,
+      "fpr": 0,
+      "positiveFractionAllFalls": 0.26666666666666666,
+      "positiveFractionAllADLs": 0,
+      "wilson95": {
+        "precision": [
+          0.6755924351161198,
+          1
+        ],
+        "recall": [
+          0.14182663319596317,
+          0.4444796169518888
+        ],
+        "specificity": [
+          0.9123783988027135,
+          1
+        ],
+        "fpr": [
+          0,
+          0.08762160119728664
+        ]
+      },
+      "frames": 4004,
+      "valid": 3017,
+      "missing": 987,
+      "availability": 0.7534965034965035
+    }
+  },
+  "common": {
+    "original": {
+      "tp": 29,
+      "tn": 18,
+      "fp": 22,
+      "fn": 1,
+      "evaluated": 70,
+      "fallAbstain": 0,
+      "adlAbstain": 0,
+      "precision": 0.5686274509803921,
+      "recall": 0.9666666666666667,
+      "f1": 0.7160493827160493,
+      "specificity": 0.45,
+      "fpr": 0.55,
+      "positiveFractionAllFalls": 0.9666666666666667,
+      "positiveFractionAllADLs": 0.55,
+      "wilson95": {
+        "precision": [
+          0.43265302109302245,
+          0.6949876389209046
+        ],
+        "recall": [
+          0.8332960900859082,
+          0.9940914096183874
+        ],
+        "specificity": [
+          0.3070530781090492,
+          0.6017090820106794
+        ],
+        "fpr": [
+          0.39829091798932054,
+          0.6929469218909508
+        ]
+      },
+      "frames": 4004,
+      "valid": 3195,
+      "missing": 809,
+      "availability": 0.797952047952048
+    },
+    "temporal": {
+      "tp": 8,
+      "tn": 40,
+      "fp": 0,
+      "fn": 22,
+      "evaluated": 70,
+      "fallAbstain": 0,
+      "adlAbstain": 0,
+      "precision": 1,
+      "recall": 0.26666666666666666,
+      "f1": 0.42105263157894735,
+      "specificity": 1,
+      "fpr": 0,
+      "positiveFractionAllFalls": 0.26666666666666666,
+      "positiveFractionAllADLs": 0,
+      "wilson95": {
+        "precision": [
+          0.6755924351161198,
+          1
+        ],
+        "recall": [
+          0.14182663319596317,
+          0.4444796169518888
+        ],
+        "specificity": [
+          0.9123783988027135,
+          1
+        ],
+        "fpr": [
+          0,
+          0.08762160119728664
+        ]
+      },
+      "frames": 4004,
+      "valid": 3017,
+      "missing": 987,
+      "availability": 0.7534965034965035
+    }
+  },
+  "paired": {
+    "fall": {
+      "both": 8,
+      "originalOnly": 21,
+      "temporalOnly": 0,
+      "neither": 1
+    },
+    "adl": {
+      "both": 0,
+      "originalOnly": 22,
+      "temporalOnly": 0,
+      "neither": 18
+    }
+  },
+  "groups": {
+    "squat": {
+      "n": 12,
+      "originalPositive": 4,
+      "temporalPositive": 0,
+      "originalAbstain": 0,
+      "temporalAbstain": 0
+    },
+    "bend": {
+      "n": 3,
+      "originalPositive": 3,
+      "temporalPositive": 0,
+      "originalAbstain": 0,
+      "temporalAbstain": 0
+    },
+    "sit": {
+      "n": 9,
+      "originalPositive": 2,
+      "temporalPositive": 0,
+      "originalAbstain": 0,
+      "temporalAbstain": 0
+    },
+    "lieBed": {
+      "n": 5,
+      "originalPositive": 2,
+      "temporalPositive": 0,
+      "originalAbstain": 0,
+      "temporalAbstain": 0
+    },
+    "lieFloor": {
+      "n": 11,
+      "originalPositive": 11,
+      "temporalPositive": 0,
+      "originalAbstain": 0,
+      "temporalAbstain": 0
+    },
+    "fall": {
+      "n": 30,
+      "originalPositive": 29,
+      "temporalPositive": 8,
+      "originalAbstain": 0,
+      "temporalAbstain": 0
+    }
+  },
+  "diagnostics": {
+    "temporalFN": {
+      "n": 22,
+      "missingPose": 17,
+      "smallTorso": 8,
+      "completeTemporalTracking": 5,
+      "shortHoldAtEnd": 3,
+      "noUpright": 0,
+      "noHorizontal": 10,
+      "noCandidate": 13,
+      "shortHold": 10,
+      "internalGap": 11,
+      "largeAngleStep": 0,
+      "delayed": 0,
+      "underHalfTracked": 0
+    },
+    "temporalTP": {
+      "n": 8,
+      "missingPose": 0,
+      "smallTorso": 0,
+      "completeTemporalTracking": 8,
+      "shortHoldAtEnd": 0,
+      "noUpright": 0,
+      "noHorizontal": 0,
+      "noCandidate": 0,
+      "shortHold": 0,
+      "internalGap": 0,
+      "largeAngleStep": 0,
+      "delayed": 0,
+      "underHalfTracked": 0
+    },
+    "temporalFP": {
+      "n": 0,
+      "missingPose": 0,
+      "smallTorso": 0,
+      "completeTemporalTracking": 0,
+      "shortHoldAtEnd": 0,
+      "noUpright": 0,
+      "noHorizontal": 0,
+      "noCandidate": 0,
+      "shortHold": 0,
+      "internalGap": 0,
+      "largeAngleStep": 0,
+      "delayed": 0,
+      "underHalfTracked": 0
+    },
+    "originalFP": {
+      "n": 22,
+      "missingPose": 19,
+      "smallTorso": 13,
+      "completeTemporalTracking": 1,
+      "shortHoldAtEnd": 0,
+      "noUpright": 0,
+      "noHorizontal": 12,
+      "noCandidate": 20,
+      "shortHold": 4,
+      "internalGap": 16,
+      "largeAngleStep": 0,
+      "delayed": 1,
+      "underHalfTracked": 2
+    }
+  }
+}

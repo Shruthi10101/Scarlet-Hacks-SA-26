@@ -1,68 +1,77 @@
-🧠 SignalCare
+# SignalCare
 
-Multi-Signal Health Monitoring for Non-Verbal Patients
+**SignalCare observes movement patterns through a camera, on the device, for people who may not be
+able to say when something has changed.** It learns what is typical within a session and shows
+caregivers what looks different. Video is processed in the browser, not uploaded.
 
-📌 Overview
+> Experimental software for consenting adults. It is not a medical device, does not send
+> emergency alerts, and must not be relied on for safety.
 
-SignalCare is an AI-powered monitoring system designed to detect early signs of health deterioration in non-verbal individuals such as elderly patients, infants, or cognitively impaired individuals.
+## What it does
 
-The system analyzes behavioral patterns from a live feed and combines them with caregiver inputs and historical baselines to generate meaningful insights and real-time alerts.
+- **Local monitoring:** pose tracking with MediaPipe in the browser, five-second movement
+  summaries, a per-session baseline and a review timeline. No account or server needed.
+- **Connected care:** accounts, consent records, device enrollment, and live updates to
+  caregivers. Only derived observations are shared, and only after consent.
+- **Fall-detection research:** a small logistic regression model exported to ONNX. It is opt-in,
+  needs local model files that are not in this repository, and never triggers alerts.
 
-🚨 Problem
+## How it fits together
 
-Non-verbal patients cannot communicate discomfort, pain, or distress effectively.
+```text
+camera → MediaPipe pose (browser) → movement summaries → session baseline → timeline
+                                          │ only with consent
+                                          ▼
+                     Fastify API → PostgreSQL → WebSocket updates → caregivers
+```
 
-Caregivers often rely on:
+| Part | Built with |
+| --- | --- |
+| `my-react-app/` | React, Vite, MediaPipe Tasks Vision |
+| `server/` | Node 24, TypeScript, Fastify, Prisma, PostgreSQL, WebSockets |
+| `my-react-app/evaluation/` | JavaScript, Python, scikit-learn, ONNX Runtime |
 
-delayed observation subjective judgment manual logging
+## Measured results, including the weak spots
 
-This leads to missed early warning signs and delayed intervention.
+| What was measured | Result |
+| --- | --- |
+| Staged falls, 2 held-out people, complete pre-cut clips | [9 of 10 detected, 0 of 10 false positives](docs/phase-3b-supervised-evaluation.md) |
+| Same model, streaming, on a different public dataset (URFD) | [15 of 30 detected, 4 of 40 false positives](docs/phase-3d-streaming-improvement.md) |
+| Ingestion, one laptop | [3,711 observations/s](docs/phase-4-backend.md) |
+| 1,000 simulated device sessions | [16,000 of 16,000 requests succeeded; ingest P95 956 ms](docs/phase-4-backend.md) |
+| WebSocket updates, 50 subscribers | [20,000 of 20,000 delivered](docs/phase-4-backend.md) |
 
-💡 Solution
+The first fall result is a very small test, and the second shows the model does not yet
+generalize. That is why it stays out of the alerts. The load tests predate the Phase 4b security
+changes and have not been repeated.
 
-SignalCare continuously monitors behavioral signals and detects deviations from normal patterns.
+## Run it
 
-It:
+Local monitoring only (Node 24 and a current version of Chrome):
 
-Tracks real-time activity using computer vision Compares behavior against personal and research baselines Identifies abnormal trends and safety risks Generates alerts and actionable recommendations
+```sh
+cd my-react-app
+npm ci
+npm run dev
+```
 
-⚙️ Key Features
+For connected care, start the database and API first. See the
+[full-stack guide](docs/phase-5b-fullstack-integration.md).
 
-🎥 Real-Time Monitoring Processes video input using computer vision Tracks motion and behavioral signals Updates activity and engagement metrics in real time
+## Tests
 
-📊 Multi-Signal Analysis Activity Restlessness Appetite & feeding engagement Interaction levels
+```sh
+cd my-react-app && npm test
+cd server && npm run db:generate && npm test
+```
 
-📉 Baseline Comparison Compares current behavior to: Short-term (7-day) trends Long-term (30-day) patterns Research-based reference ranges
+## Deploy the demo
 
-🚨 Intelligent Alerts Detects: Sudden drops in activity Increased restlessness Feeding deviations Safety risks (e.g., fall patterns) Provides: Severity classification Clear recommendations for caregivers
+`render.yaml` publishes local monitoring as a static site. In Render, choose **New > Blueprint**
+and select this repository. Connected care is hidden there because it needs the server.
 
-🧾 AI-Generated Reports Summarizes behavioral trends Highlights deviations from baseline Helps caregivers understand what the data means
+## More detail
 
-🏗️ Tech Stack
-
-Frontend:
-
-React (Vite) Context API for state management Recharts for visualization
-
-Backend:
-
-FastAPI RESTful APIs
-
-Computer Vision:
-
-MediaPipe OpenCV 🔄 System Flow Video Feed → Computer Vision → Behavioral Signals
-→ Baseline Comparison → Alert Engine → UI Dashboard
-
-👤 User Flow Caregiver sets up patient profile and baseline System monitors behavior via video Signals are continuously updated Alerts are triggered when deviations occur Dashboard displays trends, alerts, and summaries
-
-🎯 Impact
-
-SignalCare enables:
-
-Earlier detection of health issues Reduced caregiver burden Better decision-making through data Improved safety for vulnerable individuals
-
-🚀 Future Work Real-time caregiver notifications (SMS / app alerts) Integration with wearable devices Personalized AI models per patient Long-term predictive health scoring
-
-👩‍💻 Author
-
-Shruthi Anbazhagan
+[Roadmap](docs/V2-ROADMAP.md) · [Backend](docs/phase-4-backend.md) ·
+[Security hardening](docs/phase-4b-security-hardening.md) ·
+[Integration contract](docs/integration-contract.md) · [API specification](docs/openapi.json)

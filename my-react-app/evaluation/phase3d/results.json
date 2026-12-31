@@ -1,0 +1,103 @@
+{
+  "training": [
+    {
+      "label": 0,
+      "clips": 30,
+      "windows": 2051
+    },
+    {
+      "label": 1,
+      "clips": 26,
+      "windows": 124
+    }
+  ],
+  "adjacentTransitions": 49,
+  "validation": {
+    "phase3c": {
+      "tp": 8,
+      "tn": 10,
+      "fp": 0,
+      "fn": 2,
+      "fallAbstain": 0,
+      "adlAbstain": 0,
+      "conditionalRecall": 0.8,
+      "specificity": 1.0,
+      "precision": 1.0,
+      "f1": 0.8888888888888888,
+      "overallFallCoverage": 0.8,
+      "beforeFlag": 0
+    },
+    "phase3d": {
+      "tp": 9,
+      "tn": 8,
+      "fp": 2,
+      "fn": 1,
+      "fallAbstain": 0,
+      "adlAbstain": 0,
+      "conditionalRecall": 0.9,
+      "specificity": 0.8,
+      "precision": 0.8181818181818182,
+      "f1": 0.8571428571428571,
+      "overallFallCoverage": 0.9,
+      "beforeFlag": 4
+    }
+  },
+  "test": {
+    "phase3c": {
+      "tp": 7,
+      "tn": 10,
+      "fp": 0,
+      "fn": 3,
+      "fallAbstain": 0,
+      "adlAbstain": 0,
+      "conditionalRecall": 0.7,
+      "specificity": 1.0,
+      "precision": 1.0,
+      "f1": 0.8235294117647058,
+      "overallFallCoverage": 0.7,
+      "beforeFlag": 0
+    },
+    "phase3d": {
+      "tp": 8,
+      "tn": 8,
+      "fp": 2,
+      "fn": 2,
+      "fallAbstain": 0,
+      "adlAbstain": 0,
+      "conditionalRecall": 0.8,
+      "specificity": 0.8,
+      "precision": 0.8,
+      "f1": 0.8,
+      "overallFallCoverage": 0.8,
+      "beforeFlag": 4
+    }
+  },
+  "URFD": {
+    "phase3c": {
+      "tp": 15,
+      "tn": 36,
+      "fp": 4,
+      "fn": 11,
+      "fallAbstain": 4,
+      "adlAbstain": 0,
+      "conditionalRecall": 0.5769230769230769,
+      "specificity": 0.9,
+      "precision": 0.7894736842105263,
+      "f1": 0.6666666666666666,
+      "overallFallCoverage": 0.5
+    },
+    "phase3d": {
+      "tp": 17,
+      "tn": 23,
+      "fp": 17,
+      "fn": 9,
+      "fallAbstain": 4,
+      "adlAbstain": 0,
+      "conditionalRecall": 0.6538461538461539,
+      "specificity": 0.575,
+      "precision": 0.5,
+      "f1": 0.5666666666666667,
+      "overallFallCoverage": 0.5666666666666667
+    }
+  }
+}

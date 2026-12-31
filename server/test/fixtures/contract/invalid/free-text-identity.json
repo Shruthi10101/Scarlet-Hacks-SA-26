@@ -1,0 +1,12 @@
+{
+  "_fixture": "SYNTHETIC invalid payload: unexpected identity fields are rejected, not stored.",
+  "expectedPath": "events.0",
+  "payload": {
+    "contractVersion": "1.0",
+    "batchId": "invalid-identity",
+    "sessionId": "8b0f0e7e-5b7c-4b7b-9a51-1f2d7d4f3a10",
+    "events": [
+      { "eventId": "e", "eventType": "behavior.movement", "detector": { "kind": "rule", "id": "behavior", "version": "behavior-1" }, "startedAt": "2026-12-01T10:00:00Z", "endedAt": "2026-12-01T10:01:00Z", "scoreKind": "none", "personName": "Jane Example" }
+    ]
+  }
+}

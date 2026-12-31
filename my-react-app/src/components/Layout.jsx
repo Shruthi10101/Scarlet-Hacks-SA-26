@@ -1,31 +1,15 @@
-import React from "react";
-import { NavLink } from "react-router-dom";
-import {
-  Activity,
-  Bell,
-  ChartColumnBig,
-  ClipboardPenLine,
-  House,
-  Settings2,
-  Sparkles,
-  Video,
-} from "lucide-react";
+import { NavLink } from 'react-router-dom'
+import { Activity, Sparkles, Video } from 'lucide-react'
+
+// Set VITE_CONNECTED_CARE=off for a static demo that has no backend.
+const connectedCare = import.meta.env.VITE_CONNECTED_CARE !== 'off'
 
 export default function Layout({ children }) {
   const navItems = [
-    { to: "/onboarding", label: "Onboarding", icon: <Sparkles size={18} /> },
-    { to: "/setup", label: "Subject Setup", icon: <Settings2 size={18} /> },
-    
-    { to: "/monitoring", label: "Monitoring", icon: <Video size={18} /> },
-    {
-      to: "/caregiver-input",
-      label: "Caregiver Input",
-      icon: <ClipboardPenLine size={18} />,
-    },
-    { to: "/trends", label: "Trends", icon: <ChartColumnBig size={18} /> },
-    { to: "/alerts", label: "Alerts", icon: <Bell size={18} /> },
-  ];
-
+    { to: '/onboarding', label: 'Getting started', icon: <Sparkles size={18} /> },
+    { to: '/monitoring', label: 'Local monitoring', icon: <Video size={18} /> },
+    ...(connectedCare ? [{ to: '/care', label: 'Connected care', icon: <Activity size={18} /> }] : []),
+  ]
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -35,7 +19,7 @@ export default function Layout({ children }) {
           </div>
           <div>
             <h1>SignalCare</h1>
-            <p>Multi-signal monitoring for non-verbal subjects</p>
+            <p>Local movement observations</p>
           </div>
         </div>
 
@@ -44,9 +28,7 @@ export default function Layout({ children }) {
             <NavLink
               key={item.to}
               to={item.to}
-              className={({ isActive }) =>
-                isActive ? "nav-link active" : "nav-link"
-              }
+              className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}
             >
               {item.icon}
               <span>{item.label}</span>
@@ -55,7 +37,7 @@ export default function Layout({ children }) {
         </nav>
       </aside>
 
-      <main className="main-content">{children}</main>
+      <div className="main-content">{children}</div>
     </div>
-  );
+  )
 }

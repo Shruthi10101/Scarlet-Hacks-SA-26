@@ -1,6 +1,5 @@
-import React from "react";
-import { Link } from "react-router-dom";
-import { Activity, Brain, ShieldAlert } from "lucide-react";
+import { Link } from 'react-router-dom'
+import { Activity, Brain, ShieldAlert } from 'lucide-react'
 
 export default function OnboardingPage() {
   return (
@@ -9,22 +8,18 @@ export default function OnboardingPage() {
       <section className="landing-hero">
         <p className="landing-eyebrow">SignalCare</p>
 
-        <h1 className="landing-title">
-          Detect behavioral change before it becomes critical.
-        </h1>
+        <h1 className="landing-title">Understand observable movement patterns.</h1>
 
         <p className="landing-subtitle">
-          SignalCare analyzes real-time movement and behavioral patterns in
-          non-verbal patients, compares them against personal and research
-          baselines, and surfaces early signs of deterioration before they
-          escalate.
+          SignalCare is an experimental behavioral observation tool for consenting adults. Try local
+          video or camera-based pose monitoring. It is not a diagnostic or emergency service.
         </p>
 
         <div className="landing-actions">
-  <Link to="/setup" className="primary-btn landing-cta">
-    Start Setup
-  </Link>
-</div>
+          <Link to="/monitoring" className="primary-btn landing-cta">
+            Try monitoring
+          </Link>
+        </div>
       </section>
 
       {/* FEATURES */}
@@ -34,20 +29,17 @@ export default function OnboardingPage() {
             <Activity size={20} />
           </div>
           <h3>Real-time behavioral tracking</h3>
-          <p>
-            Continuously monitors activity, posture, restlessness, and interaction
-            from live video input.
-          </p>
+          <p>Observes visible torso orientation and movement from camera or local video.</p>
         </div>
 
         <div className="landing-feature-card">
           <div className="landing-icon">
             <Brain size={20} />
           </div>
-          <h3>Baseline-driven insight</h3>
+          <h3>Session baseline</h3>
           <p>
-            Compares live signals against personal history and research-backed
-            expectations to detect meaningful deviation.
+            Six qualifying 30-second windows start an experimental comparison for one person. Each new
+            source starts fresh.
           </p>
         </div>
 
@@ -55,10 +47,10 @@ export default function OnboardingPage() {
           <div className="landing-icon">
             <ShieldAlert size={20} />
           </div>
-          <h3>Early risk detection</h3>
+          <h3>Reviewable observations</h3>
           <p>
-            Identifies patterns linked to deterioration and surfaces alerts for
-            events like falls or abnormal behavioral shifts.
+            Review changes in movement and posture locally. No automatic fall alerts or emergency
+            messages are sent.
           </p>
         </div>
       </section>
@@ -66,10 +58,9 @@ export default function OnboardingPage() {
       {/* VALUE STATEMENT */}
       <section className="landing-bottom">
         <p>
-          Instead of reacting to visible symptoms, SignalCare helps caregivers
-          act on early signals.
+          Get consent from everyone in view. Keep one person in frame and stop before changing subjects.
         </p>
       </section>
     </div>
-  );
+  )
 }

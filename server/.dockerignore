@@ -1,0 +1,13 @@
+node_modules
+dist
+src/generated
+coverage
+.local
+.env
+.env.*
+*.log
+*.tsbuildinfo
+.DS_Store
+bench/results
+test
+README.md

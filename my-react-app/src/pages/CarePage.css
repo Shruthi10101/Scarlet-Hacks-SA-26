@@ -1,0 +1,44 @@
+.care form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 14px;
+  margin: 16px 0;
+}
+.care form p {
+  flex-basis: 100%;
+}
+.care label {
+  display: block;
+  margin: 8px 0;
+}
+.care input:not([type='checkbox'], [type='file']),
+.care select,
+.care button {
+  border: 1px solid #286a57;
+  border-radius: 8px;
+  padding: 9px;
+  background: white;
+  color: #193d33;
+  font: inherit;
+  max-width: 100%;
+}
+.care input:not([type='checkbox'], [type='file']),
+.care select {
+  display: block;
+  margin-top: 6px;
+}
+.care button {
+  cursor: pointer;
+  margin: 4px;
+  font-size: 14px;
+}
+.care button:disabled {
+  opacity: 0.55;
+}
+.care [role='alert'] {
+  color: #972216;
+}
+.care .edge-page {
+  padding: 0;
+}
