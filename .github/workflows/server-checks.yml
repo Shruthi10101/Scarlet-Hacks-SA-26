@@ -74,14 +74,35 @@ jobs:
             if curl -fsS http://127.0.0.1:3000/health/ready; then echo; break; fi
             sleep 2
           done
-          curl -fsS http://127.0.0.1:3000/health/ready | grep -q '"migrations":1'
+          curl -fsS http://127.0.0.1:3000/health/ready | grep -q '"migrations":2'
           test "$(docker compose ps -a --format '{{.ExitCode}}' migrate)" = 0
-          # Exercises argon2id (native binary) and the database inside the container.
-          code=$(curl -s -o /tmp/register.json -w '%{http_code}' -X POST http://127.0.0.1:3000/v1/auth/register \
-            -H 'content-type: application/json' \
-            -d '{"email":"ci-smoke@signalcare.invalid","password":"ci smoke password only","displayName":"CI"}')
-          cat /tmp/register.json; echo
-          test "$code" = 201
+          # Production defaults: Swagger UI is off and registration needs an invite.
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/docs)" = 404
+          body='{"email":"ci-smoke@signalcare.invalid","password":"ci smoke password only","displayName":"CI"}'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/v1/auth/register -H 'content-type: application/json' -d "$body")" = 403
+          # Operator CLI inside the runtime image; exercises argon2id (native binary) and the database.
+          json() { node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const v=JSON.parse(s);process.stdout.write(String($1))})"; }
+          api=http://127.0.0.1:3000
+          register() {
+            curl -s -o /tmp/register.json -w '%{http_code}' -X POST $api/v1/auth/register -H 'content-type: application/json' \
+              -d "{\"email\":\"$1\",\"password\":\"ci smoke password only\",\"displayName\":\"CI\",\"inviteToken\":\"$2\"}"
+          }
+          # Tester enrollment without an email relay: an invite bound to the address verifies it.
+          invite=$(docker compose exec -T api node dist/scripts/registration-invite.js --email ci-smoke@signalcare.invalid --days 1 --json 2>/dev/null | json v.inviteToken)
+          test "$(register ci-other@signalcare.invalid "$invite")" = 403
+          test "$(register ci-smoke@signalcare.invalid "$invite")" = 201
+          verified=$(json '[v.account.emailVerified,v.emailDelivery].join(" ")' < /tmp/register.json)
+          echo "emailVerified emailDelivery: $verified"
+          test "$verified" = 'true not_configured'
+          token=$(json v.session.token < /tmp/register.json)
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST $api/v1/subjects -H "authorization: Bearer $token" -H 'content-type: application/json' -d '{"displayName":"CI"}')" = 201
+          # An unbound invite creates an account that is not verified and cannot create subjects.
+          unbound=$(docker compose exec -T api node dist/scripts/registration-invite.js --days 1 --json 2>/dev/null | json v.inviteToken)
+          test "$(register ci-unbound@signalcare.invalid "$unbound")" = 201
+          token=$(json v.session.token < /tmp/register.json)
+          test "$(curl -s -o /tmp/subject.json -w '%{http_code}' -X POST $api/v1/subjects -H "authorization: Bearer $token" -H 'content-type: application/json' -d '{"displayName":"CI"}')" = 403
+          test "$(json v.error.code < /tmp/subject.json)" = email_unverified
+          echo "compose smoke checks passed"
       - name: Compose logs
         if: always()
         run: docker compose logs --no-color

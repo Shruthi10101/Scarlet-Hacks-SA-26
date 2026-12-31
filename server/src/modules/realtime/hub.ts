@@ -13,6 +13,8 @@ export const CloseCode = {
   normal: 1000,
   goingAway: 1001,
   policy: 1008,
+  /** Revocation notices may have been lost (bus listener reconnected): reconnect and resubscribe. */
+  serviceRestart: 1012,
   tryAgain: 1013,
   sessionInvalid: 4401,
   accountDeleted: 4403,
@@ -36,6 +38,12 @@ const clientMessage = z.discriminatedUnion('type', [
 interface Subscription {
   topics: Set<Topic>
   preference: Preference
+  /**
+   * Set only after the membership check passed with no revocation in between.
+   * The entry is stored *before* the check so a revocation that arrives while
+   * the check runs removes it, and the stale result is then discarded (H3).
+   */
+  active: boolean
 }
 
 interface Connection {
@@ -58,15 +66,28 @@ export interface HubStats {
 }
 
 /**
- * Authorised WebSocket fan-out. Every subscription is checked against the
- * database; revocations arrive as control messages on the bus and periodic
- * revalidation closes connections whose auth session expired.
+ * Authorised WebSocket fan-out.
+ *
+ * - Subscribe: membership is checked against the database (never cached).
+ * - Delivery: before an event is sent, the recipients' auth sessions,
+ *   credential versions and memberships of that subject are checked again in
+ *   one query. A recipient that lost access after the event committed never
+ *   receives it, even if the revocation notice was lost or is still in flight.
+ *   If that check cannot run, the event is not sent and the recipients are
+ *   closed with 1012 so they reconnect and replay (fail closed).
+ * - Revocations also arrive as control messages on the bus (published after
+ *   commit) so sockets are told promptly; periodic revalidation closes idle
+ *   or revoked sessions that receive no events; a bus reconnect closes every
+ *   socket with 1012.
  */
 export class RealtimeHub {
   private readonly connections = new Set<Connection>()
   private readonly byAccount = new Map<string, Set<Connection>>()
   private readonly timers: NodeJS.Timeout[] = []
   private unsubscribe: (() => void) | null = null
+  private validationQueue: Promise<void> = Promise.resolve()
+  /** Subject messages are authorised and sent strictly in bus order. */
+  private deliveryQueue: Promise<void> = Promise.resolve()
   private delivered = 0
   private dropped = 0
 
@@ -78,7 +99,9 @@ export class RealtimeHub {
   start() {
     this.unsubscribe = this.deps.bus.subscribe((m) => this.onBus(m))
     const ping = setInterval(() => this.heartbeat(), this.deps.config.REALTIME_PING_SECONDS * 1000)
-    const validate = setInterval(() => void this.revalidate(), 60_000)
+    const validate = setInterval(() => {
+      this.revalidate().catch((error: unknown) => this.log.error({ err: error }, 'realtime revalidation failed'))
+    }, this.deps.config.REALTIME_REVALIDATE_SECONDS * 1000)
     ping.unref()
     validate.unref()
     this.timers.push(ping, validate)
@@ -90,7 +113,7 @@ export class RealtimeHub {
 
   stats(): HubStats {
     let subscriptions = 0
-    for (const c of this.connections) subscriptions += c.subscriptions.size
+    for (const c of this.connections) for (const sub of c.subscriptions.values()) if (sub.active) subscriptions++
     return { connections: this.connections.size, subscriptions, delivered: this.delivered, dropped: this.dropped }
   }
 
@@ -125,6 +148,18 @@ export class RealtimeHub {
       topics,
       limits: { subscriptions: this.deps.config.REALTIME_MAX_SUBSCRIPTIONS, messagesPer10s: RATE_MAX_MESSAGES },
     })
+    // The ticket was checked before the upgrade; a revocation that committed in
+    // between was published while this connection did not exist yet. Re-check
+    // now that it is registered: anything later reaches it through the bus.
+    this.validationQueue = this.validationQueue
+      .then(() => this.validateSessions([conn]))
+      .catch((error: unknown) => this.log.error({ err: error, connectionId: conn.id }, 'realtime session check failed'))
+  }
+
+  /** Resolves when post-attach session checks and queued deliveries have run (tests). */
+  async settled(): Promise<void> {
+    await this.validationQueue
+    await this.deliveryQueue
   }
 
   async close() {
@@ -182,6 +217,7 @@ export class RealtimeHub {
     try {
       if (parsed.type === 'ping') this.send(conn, { type: 'pong', id: parsed.id ?? null, serverTime: this.deps.clock.now().toISOString() })
       else if (parsed.type === 'unsubscribe') {
+        // Also cancels a subscribe whose authorisation check is still running.
         conn.subscriptions.delete(parsed.subjectId)
         this.send(conn, { type: 'unsubscribed', subjectId: parsed.subjectId })
       } else await this.subscribe(conn, parsed.subjectId, parsed.topics ?? [...topics], parsed.since)
@@ -197,17 +233,22 @@ export class RealtimeHub {
       this.error(conn, 'subscription_limit', 'Too many subscriptions on this connection', subjectId)
       return
     }
+    const pending: Subscription = { topics: new Set(wanted), preference: defaultPreference, active: false }
+    conn.subscriptions.set(subjectId, pending)
+    const stillPending = () => this.connections.has(conn) && conn.subscriptions.get(subjectId) === pending
     // Authorisation is checked on every subscribe, never cached across requests.
     const membership = await db.subjectMembership.findUnique({
       where: { subjectId_accountId: { subjectId, accountId: conn.accountId } },
       select: { role: true },
     })
-    if (!membership || !this.connections.has(conn)) {
+    const preference = membership ? await this.loadPreference(conn.accountId, subjectId) : defaultPreference
+    if (!membership || !stillPending()) {
+      if (conn.subscriptions.get(subjectId) === pending) conn.subscriptions.delete(subjectId)
       this.error(conn, 'subscription_denied', 'Subject not found or access denied', subjectId)
       return
     }
-    const preference = await this.loadPreference(conn.accountId, subjectId)
-    conn.subscriptions.set(subjectId, { topics: new Set(wanted), preference })
+    pending.preference = preference
+    pending.active = true
     this.send(conn, { type: 'subscribed', subjectId, topics: wanted, role: membership.role })
 
     // Snapshot so a (re)connecting client never relies on missed deltas.
@@ -240,15 +281,74 @@ export class RealtimeHub {
   }
 
   private onBus(message: BusMessage) {
+    // Control messages apply at once (a revocation also stops deliveries that
+    // are still being authorised); subject messages queue in order.
     if (message.kind === 'control') void this.onControl(message)
-    else this.deliver(message)
+    else
+      this.deliveryQueue = this.deliveryQueue
+        .then(() => this.deliver(message))
+        .catch((error: unknown) => this.log.error({ err: error, subjectId: message.subjectId }, 'realtime delivery failed'))
   }
 
-  private deliver(message: SubjectMessage) {
+  private wants(conn: Connection, message: SubjectMessage): Subscription | undefined {
+    const sub = conn.subscriptions.get(message.subjectId)
+    return this.connections.has(conn) && sub?.active && sub.topics.has(message.topic) ? sub : undefined
+  }
+
+  /**
+   * Which of these auth sessions are still valid, and whether each one's
+   * account is still a member of the subject. Sessions missing from the
+   * result are revoked, expired, idle or predate a password change.
+   */
+  private async authorize(subjectId: string, conns: Connection[]): Promise<Map<string, boolean>> {
+    const { db, clock, config } = this.deps
+    const now = clock.now()
+    const idleCutoff = new Date(now.getTime() - config.SESSION_IDLE_TIMEOUT_MINUTES * 60_000)
+    const ids = [...new Set(conns.map((c) => c.authSessionId))]
+    const rows = await db.$queryRaw<{ id: string; member: boolean }[]>`
+      SELECT s."id", (m."account_id" IS NOT NULL) AS "member"
+      FROM "auth_sessions" s
+      JOIN "accounts" a ON a."id" = s."account_id"
+      LEFT JOIN "subject_memberships" m ON m."account_id" = s."account_id" AND m."subject_id" = ${subjectId}::uuid
+      WHERE s."id" = ANY(${ids}::uuid[]) AND s."revoked_at" IS NULL
+        AND s."expires_at" > ${now}::timestamptz AND s."last_seen_at" > ${idleCutoff}::timestamptz
+        AND s."credential_version" = a."credential_version"`
+    return new Map(rows.map((r) => [r.id, r.member]))
+  }
+
+  private async deliver(message: SubjectMessage) {
+    const recipients = [...this.connections].filter((conn) => this.wants(conn, message))
+    if (recipients.length === 0) return
+    let access: Map<string, boolean>
+    try {
+      access = await this.authorize(message.subjectId, recipients)
+    } catch (error) {
+      // Fail closed: without a current authorisation nothing is sent. Closing
+      // makes clients reconnect and replay with `since`, so nothing is lost.
+      this.log.error({ err: error, subjectId: message.subjectId, recipients: recipients.length }, 'realtime authorization check failed; closing recipients')
+      for (const conn of recipients) {
+        if (!this.connections.has(conn)) continue
+        this.dropped++
+        conn.socket.close(CloseCode.serviceRestart, 'authorization check unavailable')
+        this.detach(conn)
+      }
+      return
+    }
     const at = this.deps.clock.now()
-    for (const conn of this.connections) {
-      const sub = conn.subscriptions.get(message.subjectId)
-      if (!sub || !sub.topics.has(message.topic)) continue
+    for (const conn of recipients) {
+      // Re-read: a control message may have revoked it while the check ran.
+      const sub = this.wants(conn, message)
+      if (!sub) continue
+      const member = access.get(conn.authSessionId)
+      if (member === undefined) {
+        conn.socket.close(CloseCode.sessionInvalid, 'session expired')
+        this.detach(conn)
+        continue
+      }
+      if (!member) {
+        this.revoke(conn, message.subjectId, 'access_removed', sub)
+        continue
+      }
       const sent = this.send(conn, {
         type: message.type,
         subjectId: message.subjectId,
@@ -279,22 +379,35 @@ export class RealtimeHub {
         }
         break
       case 'membership_revoked':
-        for (const conn of this.byAccount.get(message.accountId) ?? [])
-          if (conn.subscriptions.delete(message.subjectId))
-            this.send(conn, { type: 'subscription.revoked', subjectId: message.subjectId, reason: 'access_removed' })
+        for (const conn of this.byAccount.get(message.accountId) ?? []) this.revoke(conn, message.subjectId, 'access_removed')
         break
       case 'subject_deleted':
-        for (const conn of this.connections)
-          if (conn.subscriptions.delete(message.subjectId))
-            this.send(conn, { type: 'subscription.revoked', subjectId: message.subjectId, reason: 'subject_deleted' })
+        for (const conn of this.connections) this.revoke(conn, message.subjectId, 'subject_deleted')
+        break
+      case 'bus_reset':
+        // Messages published while the listener was down are lost; nothing
+        // here can be trusted to be current, so every client starts over.
+        this.log.warn({ reason: message.reason, connections: this.connections.size }, 'realtime bus reset; closing connections')
+        for (const conn of [...this.connections]) {
+          conn.socket.close(CloseCode.serviceRestart, 'realtime service restarting')
+          this.detach(conn)
+        }
         break
       case 'preferences_updated':
         for (const conn of this.byAccount.get(message.accountId) ?? []) {
           const sub = conn.subscriptions.get(message.subjectId)
-          if (sub) sub.preference = await this.loadPreference(message.accountId, message.subjectId)
+          if (sub?.active) sub.preference = await this.loadPreference(message.accountId, message.subjectId)
         }
         break
     }
+  }
+
+  /** Removes a subscription (pending or active); only an active one is announced. */
+  private revoke(conn: Connection, subjectId: string, reason: 'access_removed' | 'subject_deleted', expected?: Subscription) {
+    const sub = conn.subscriptions.get(subjectId)
+    if (!sub || (expected && sub !== expected)) return
+    conn.subscriptions.delete(subjectId)
+    if (sub.active) this.send(conn, { type: 'subscription.revoked', subjectId, reason })
   }
 
   /** Terminates connections that missed a ping; pings the rest. */
@@ -314,28 +427,53 @@ export class RealtimeHub {
     }
   }
 
-  /** Closes connections whose auth session expired, idled out or was revoked elsewhere. */
+  /**
+   * Safety net for lost bus messages: closes connections whose auth session
+   * expired, idled out, was revoked or predates a password change, and drops
+   * subscriptions whose membership no longer exists.
+   */
   async revalidate() {
     if (this.connections.size === 0) return
+    await this.validateSessions([...this.connections])
+    await this.validateMemberships()
+  }
+
+  private async validateSessions(conns: Connection[]) {
+    const live = conns.filter((c) => this.connections.has(c))
+    if (live.length === 0) return
     const { db, clock, config } = this.deps
     const now = clock.now()
-    const ids = [...new Set([...this.connections].map((c) => c.authSessionId))]
-    const valid = await db.authSession.findMany({
-      where: {
-        id: { in: ids },
-        revokedAt: null,
-        expiresAt: { gt: now },
-        lastSeenAt: { gt: new Date(now.getTime() - config.SESSION_IDLE_TIMEOUT_MINUTES * 60_000) },
-      },
-      select: { id: true },
-    })
+    const idleCutoff = new Date(now.getTime() - config.SESSION_IDLE_TIMEOUT_MINUTES * 60_000)
+    const ids = [...new Set(live.map((c) => c.authSessionId))]
+    const valid = await db.$queryRaw<{ id: string }[]>`
+      SELECT s."id" FROM "auth_sessions" s JOIN "accounts" a ON a."id" = s."account_id"
+      WHERE s."id" = ANY(${ids}::uuid[]) AND s."revoked_at" IS NULL
+        AND s."expires_at" > ${now}::timestamptz AND s."last_seen_at" > ${idleCutoff}::timestamptz
+        AND s."credential_version" = a."credential_version"`
     const ok = new Set(valid.map((v) => v.id))
     // An open, responsive connection is activity: keep its session from idling out.
     if (ok.size) await db.authSession.updateMany({ where: { id: { in: [...ok] } }, data: { lastSeenAt: now } })
-    for (const conn of [...this.connections])
-      if (!ok.has(conn.authSessionId)) {
+    for (const conn of live)
+      if (!ok.has(conn.authSessionId) && this.connections.has(conn)) {
         conn.socket.close(CloseCode.sessionInvalid, 'session expired')
         this.detach(conn)
       }
+  }
+
+  private async validateMemberships() {
+    const checked: { conn: Connection; subjectId: string; sub: Subscription }[] = []
+    for (const conn of this.connections)
+      for (const [subjectId, sub] of conn.subscriptions) if (sub.active) checked.push({ conn, subjectId, sub })
+    if (checked.length === 0) return
+    const accountIds = [...new Set(checked.map((c) => c.conn.accountId))]
+    const subjectIds = [...new Set(checked.map((c) => c.subjectId))]
+    const rows = await this.deps.db.subjectMembership.findMany({
+      where: { accountId: { in: accountIds }, subjectId: { in: subjectIds } },
+      select: { accountId: true, subjectId: true },
+    })
+    const present = new Set(rows.map((r) => `${r.accountId}:${r.subjectId}`))
+    // Only the subscription object that was checked is removed, never a newer one.
+    for (const { conn, subjectId, sub } of checked)
+      if (!present.has(`${conn.accountId}:${subjectId}`)) this.revoke(conn, subjectId, 'access_removed', sub)
   }
 }

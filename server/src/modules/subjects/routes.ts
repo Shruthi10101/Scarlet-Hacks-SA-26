@@ -1,9 +1,11 @@
 import type { FastifyInstance } from 'fastify'
 import type { ZodTypeProvider } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { requireSubjectRole } from '../../lib/access.js'
+import { requireSubjectRole, requireVerifiedEmail } from '../../lib/access.js'
 import { audit } from '../../lib/audit.js'
 import { account, authenticateAccount } from '../../lib/auth.js'
+import { notFound, quotaExceeded } from '../../lib/errors.js'
+import { retryTransaction, withSubject } from '../../lib/locks.js'
 import { errorResponses, subjectParams, uuid } from '../../lib/schemas.js'
 import { dataKinds, deleteSubject, deleteSubjectData } from '../privacy/service.js'
 
@@ -80,14 +82,22 @@ export async function subjectRoutes(app: FastifyInstance) {
     },
     async (req, reply) => {
       const { accountId } = account(req)
-      const created = await db.$transaction(async (tx) => {
+      const { config } = app.deps
+      await requireVerifiedEmail(db, config.REQUIRE_VERIFIED_EMAIL, accountId)
+      const created = await retryTransaction(() => db.$transaction(async (tx) => {
+        // Lock the account row so concurrent creations cannot exceed the quota.
+        const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "accounts" WHERE "id" = ${accountId}::uuid FOR NO KEY UPDATE`
+        if (!locked[0]) throw notFound('Account')
+        const owned = await tx.subjectMembership.count({ where: { accountId, role: 'OWNER' } })
+        if (owned >= config.QUOTA_SUBJECTS_PER_ACCOUNT)
+          throw quotaExceeded('subjects_per_account', config.QUOTA_SUBJECTS_PER_ACCOUNT, 'You have reached the maximum number of subjects')
         const subject = await tx.subject.create({
           data: { ...req.body, origin: 'REAL', createdById: accountId, memberships: { create: { accountId, role: 'OWNER' } } },
           include: subjectInclude(accountId),
         })
         await audit(tx, { actorType: 'ACCOUNT', actorId: accountId, subjectId: subject.id, action: 'subject.created', targetType: 'subject', targetId: subject.id, requestId: req.id })
         return subject
-      })
+      }))
       return reply.code(201).send(present(created))
     },
   )
@@ -142,8 +152,7 @@ export async function subjectRoutes(app: FastifyInstance) {
     },
     async (req) => {
       const { accountId } = account(req)
-      await requireSubjectRole(db, accountId, req.params.subjectId, 'OWNER')
-      const updated = await db.$transaction(async (tx) => {
+      const updated = await withSubject(db, req.params.subjectId, accountId, 'OWNER', 'update', async (tx) => {
         const row = await tx.subject.update({ where: { id: req.params.subjectId }, data: req.body, include: subjectInclude(accountId) })
         await audit(tx, { actorType: 'ACCOUNT', actorId: accountId, subjectId: row.id, action: 'subject.updated', requestId: req.id, metadata: { fields: Object.keys(req.body) } })
         return row
@@ -165,7 +174,6 @@ export async function subjectRoutes(app: FastifyInstance) {
     },
     async (req, reply) => {
       const { accountId } = account(req)
-      await requireSubjectRole(db, accountId, req.params.subjectId, 'OWNER')
       await deleteSubject(app.deps, req.params.subjectId, accountId, req.id)
       return reply.code(204).send(null)
     },
@@ -187,7 +195,6 @@ export async function subjectRoutes(app: FastifyInstance) {
     },
     async (req) => {
       const { accountId } = account(req)
-      await requireSubjectRole(db, accountId, req.params.subjectId, 'OWNER')
       const deleted = await deleteSubjectData(app.deps, req.params.subjectId, req.body.kinds, req.body.before, accountId, req.id)
       return { deleted }
     },

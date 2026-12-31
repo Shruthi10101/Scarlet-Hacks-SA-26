@@ -32,6 +32,17 @@ services:
       CORS_ORIGINS: http://localhost:5173
       LOG_LEVEL: info
       REALTIME_BUS: postgres
+      # The production image validates its configuration; this local stack states
+      # each choice explicitly. Plaintext is acceptable only on this private
+      # Compose network: hosted deployments use sslmode=verify-full.
+      TRUST_PROXY_HOPS: "0"
+      ALLOW_PLAINTEXT_DATABASE: "true"
+      # Accounts need an invite: docker compose exec api node dist/scripts/registration-invite.js --email …
+      # No email relay: an invite bound to the tester's address verifies it
+      # (docs/phase-4b-security-hardening.md §5); unbound invites stay unverified.
+      REGISTRATION_MODE: invite
+      EMAIL_TRANSPORT: none
+      REQUIRE_VERIFIED_EMAIL: "true"
     ports: ["127.0.0.1:3000:3000"]
     depends_on:
       migrate: { condition: service_completed_successfully }

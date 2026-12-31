@@ -104,6 +104,11 @@ enum ActorType {
   SYSTEM
 }
 
+enum AccountTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
 model Account {
   id                String    @id @default(uuid()) @db.Uuid
   /// Lower-cased and trimmed before storage.
@@ -111,21 +116,27 @@ model Account {
   passwordHash      String    @map("password_hash")
   displayName       String    @map("display_name") @db.VarChar(80)
   passwordChangedAt DateTime  @default(now()) @map("password_changed_at") @db.Timestamptz(3)
+  /// Incremented on every password change or reset. Sessions created under an
+  /// older version are rejected, even if they were issued during the change.
+  credentialVersion Int       @default(0) @map("credential_version")
+  emailVerifiedAt   DateTime? @map("email_verified_at") @db.Timestamptz(3)
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   sessions                AuthSession[]
+  accountTokens           AccountToken[]
+  registrationInvitesUsed RegistrationInvite[]
   realtimeTickets         RealtimeTicket[]
-  memberships             SubjectMembership[]       @relation("MembershipAccount")
-  grantedMemberships      SubjectMembership[]       @relation("MembershipGrantedBy")
+  memberships             SubjectMembership[]      @relation("MembershipAccount")
+  grantedMemberships      SubjectMembership[]      @relation("MembershipGrantedBy")
   createdSubjects         Subject[]
-  invitationsSent         CaregiverInvitation[]     @relation("InvitationInvitedBy")
-  invitationsAccepted     CaregiverInvitation[]     @relation("InvitationAcceptedBy")
-  consentsGranted         ConsentRecord[]           @relation("ConsentGrantedBy")
-  consentsWithdrawn       ConsentRecord[]           @relation("ConsentWithdrawnBy")
+  invitationsSent         CaregiverInvitation[]    @relation("InvitationInvitedBy")
+  invitationsAccepted     CaregiverInvitation[]    @relation("InvitationAcceptedBy")
+  consentsGranted         ConsentRecord[]          @relation("ConsentGrantedBy")
+  consentsWithdrawn       ConsentRecord[]          @relation("ConsentWithdrawnBy")
   devicesRegistered       Device[]
-  eventsAcknowledged      BehavioralEvent[]         @relation("EventAcknowledgedBy")
-  eventsResolved          BehavioralEvent[]         @relation("EventResolvedBy")
+  eventsAcknowledged      BehavioralEvent[]        @relation("EventAcknowledgedBy")
+  eventsResolved          BehavioralEvent[]        @relation("EventResolvedBy")
   reviews                 EventReview[]
   notificationPreferences NotificationPreference[]
 
@@ -133,16 +144,18 @@ model Account {
 }
 
 model AuthSession {
-  id            String    @id @default(uuid()) @db.Uuid
-  accountId     String    @map("account_id") @db.Uuid
+  id                String    @id @default(uuid()) @db.Uuid
+  accountId         String    @map("account_id") @db.Uuid
   /// SHA-256 of the opaque bearer token. The token itself is never stored.
-  tokenHash     String    @unique @map("token_hash") @db.Char(64)
-  userAgent     String?   @map("user_agent") @db.VarChar(200)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  lastSeenAt    DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
-  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
-  revokedReason String?   @map("revoked_reason") @db.VarChar(40)
+  tokenHash         String    @unique @map("token_hash") @db.Char(64)
+  userAgent         String?   @map("user_agent") @db.VarChar(200)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedReason     String?   @map("revoked_reason") @db.VarChar(40)
+  /// Account.credentialVersion when the session was issued.
+  credentialVersion Int       @default(0) @map("credential_version")
 
   account         Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
   realtimeTickets RealtimeTicket[]
@@ -262,6 +275,13 @@ model Device {
   platform                 String             @db.VarChar(40)
   /// SHA-256 of the device credential.
   tokenHash                String             @unique @map("token_hash") @db.Char(64)
+  /// Device credentials expire; devices rotate them with POST /v1/device/credential.
+  credentialExpiresAt      DateTime           @map("credential_expires_at") @db.Timestamptz(3)
+  /// After a device-initiated rotation the previous credential stays valid
+  /// briefly so that a lost rotation response can be retried.
+  previousTokenHash        String?            @unique @map("previous_token_hash") @db.Char(64)
+  previousTokenValidUntil  DateTime?          @map("previous_token_valid_until") @db.Timestamptz(3)
+  credentialRotatedAt      DateTime?          @map("credential_rotated_at") @db.Timestamptz(3)
   registeredById           String?            @map("registered_by_id") @db.Uuid
   softwareVersion          String?            @map("software_version") @db.VarChar(40)
   availability             DeviceAvailability @default(NEVER_CONNECTED)
@@ -277,6 +297,7 @@ model Device {
   statusChanges DeviceStatusChange[]
   batches       IngestBatch[]
   baselines     BaselineSnapshot[]
+  ingestUsage   DeviceIngestUsage[]
 
   @@index([subjectId])
   @@index([availability, lastHeartbeatAt])
@@ -314,9 +335,9 @@ model MonitoringSession {
   configuration     Json?
   createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  subject      Subject           @relation(fields: [subjectId], references: [id], onDelete: Cascade)
-  device       Device            @relation(fields: [deviceId], references: [id], onDelete: Cascade)
-  consent      ConsentRecord     @relation(fields: [consentId], references: [id], onDelete: Cascade)
+  subject      Subject            @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  device       Device             @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  consent      ConsentRecord      @relation(fields: [consentId], references: [id], onDelete: Cascade)
   observations Observation[]
   predictions  ModelPrediction[]
   events       BehavioralEvent[]
@@ -530,4 +551,70 @@ model AuditLog {
   @@index([actorId, occurredAt])
   @@index([occurredAt])
   @@map("audit_logs")
+}
+
+/// Single-use, expiring account tokens (email verification, password reset).
+/// Only the SHA-256 hash is stored. deliveryStatus records what the configured
+/// transport reported; it is never assumed to mean the email arrived.
+model AccountToken {
+  id                String              @id @default(uuid()) @db.Uuid
+  accountId         String              @map("account_id") @db.Uuid
+  purpose           AccountTokenPurpose
+  tokenHash         String              @unique @map("token_hash") @db.Char(64)
+  expiresAt         DateTime            @map("expires_at") @db.Timestamptz(3)
+  usedAt            DateTime?           @map("used_at") @db.Timestamptz(3)
+  invalidatedAt     DateTime?           @map("invalidated_at") @db.Timestamptz(3)
+  deliveryStatus    String              @default("pending") @map("delivery_status") @db.VarChar(40)
+  deliveryUpdatedAt DateTime?           @map("delivery_updated_at") @db.Timestamptz(3)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, purpose])
+  @@index([expiresAt])
+  @@map("account_tokens")
+}
+
+/// Operator-issued registration invitation for invite-only registration.
+model RegistrationInvite {
+  id        String    @id @default(uuid()) @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.Char(64)
+  /// When set, only this (lower-cased) email may register with the invite.
+  email     String?   @db.VarChar(254)
+  note      String?   @db.VarChar(80)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  usedById  String?   @map("used_by_id") @db.Uuid
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  usedBy Account? @relation(fields: [usedById], references: [id], onDelete: SetNull)
+
+  @@index([expiresAt])
+  @@map("registration_invites")
+}
+
+/// Database-backed authentication throttling, shared by every API instance.
+/// key is SHA-256 of a scope and identifier, so emails are not stored.
+model AuthThrottle {
+  key             String    @id @db.Char(64)
+  failures        Int       @default(0)
+  windowStartedAt DateTime  @map("window_started_at") @db.Timestamptz(3)
+  lockedUntil     DateTime? @map("locked_until") @db.Timestamptz(3)
+  updatedAt       DateTime  @map("updated_at") @db.Timestamptz(3)
+
+  @@index([updatedAt])
+  @@map("auth_throttles")
+}
+
+/// Per-device daily ingestion counter used to enforce record quotas.
+model DeviceIngestUsage {
+  deviceId String   @map("device_id") @db.Uuid
+  day      DateTime @db.Date
+  records  Int      @default(0)
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, day])
+  @@map("device_ingest_usage")
 }

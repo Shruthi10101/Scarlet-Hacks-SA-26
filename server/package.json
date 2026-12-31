@@ -21,6 +21,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:local": "tsx scripts/local-postgres.ts",
     "retention:purge": "tsx src/scripts/retention.ts",
+    "invite:create": "tsx src/scripts/registration-invite.ts",
     "openapi": "tsx src/scripts/openapi.ts",
     "bench": "tsx bench/run.ts"
   },

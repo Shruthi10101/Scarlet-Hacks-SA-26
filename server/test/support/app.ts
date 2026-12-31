@@ -3,9 +3,11 @@ import { inject } from 'vitest'
 import { buildApp, type App, type BuildOptions } from '../../src/app/build.js'
 import { loadConfig } from '../../src/config/env.js'
 import { ManualClock } from '../../src/lib/clock.js'
+import { memoryMailer } from '../../src/lib/mailer.js'
 
 export interface TestApp extends App {
   clock: ManualClock
+  mailer: ReturnType<typeof memoryMailer>
   request<T = any>(method: string, url: string, options?: { token?: string; body?: unknown; headers?: Record<string, string> }): Promise<{ status: number; body: T; headers: Record<string, unknown> }>
 }
 
@@ -31,9 +33,11 @@ export async function createTestApp(
   options: Partial<BuildOptions> = {},
 ): Promise<TestApp> {
   const clock = new ManualClock(new Date())
-  const app = await buildApp({ config: testConfig(overrides), clock, backgroundJobs: false, logger: false, ...options })
+  const mailer = memoryMailer()
+  const app = await buildApp({ config: testConfig(overrides), clock, mailer, backgroundJobs: false, logger: false, ...options })
   return Object.assign(app, {
     clock,
+    mailer,
     async request(method: string, url: string, opts: { token?: string; body?: unknown; headers?: Record<string, string> } = {}) {
       const res = await app.server.inject({
         method: method as 'GET',

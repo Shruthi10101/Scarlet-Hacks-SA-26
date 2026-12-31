@@ -1,5 +1,6 @@
 import type { Deps, DevicePrincipal } from '../../app/context.js'
-import { AppError, conflict, notFound, unprocessable } from '../../lib/errors.js'
+import { AppError, conflict, isForeignKeyViolation, notFound, unprocessable } from '../../lib/errors.js'
+import { retryTransaction } from '../../lib/locks.js'
 import type { Prisma } from '../../generated/prisma/client.js'
 import { CONTRACT_VERSION, scoreKindToDb, supportedContract, type Batch, type EventIn, type ObservationIn, type PredictionIn } from './contract.js'
 
@@ -41,27 +42,67 @@ interface SessionContext {
   consent: { grantedAt: Date; withdrawnAt: Date | null; scopes: string[] }
 }
 
-/** Loads the session for a device and enforces whole-batch preconditions. */
-export async function sessionForDevice(deps: Deps, principal: DevicePrincipal, sessionId: string): Promise<SessionContext> {
-  const session = await deps.db.monitoringSession.findUnique({
-    where: { id: sessionId },
-    select: {
-      id: true,
-      deviceId: true,
-      subjectId: true,
-      status: true,
-      startedAt: true,
-      endedAt: true,
-      endReason: true,
-      lastObservationAt: true,
-      consent: { select: { grantedAt: true, withdrawnAt: true, scopes: true } },
-    },
-  })
-  if (!session || session.deviceId !== principal.deviceId) throw notFound('Session')
-  if (session.consent.withdrawnAt || session.endReason === 'CONSENT_WITHDRAWN')
+interface SessionRow {
+  id: string
+  device_id: string
+  subject_id: string
+  status: 'ACTIVE' | 'ENDED'
+  started_at: Date
+  ended_at: Date | null
+  end_reason: string | null
+  last_observation_at: Date | null
+  granted_at: Date
+  withdrawn_at: Date | null
+  scopes: string[]
+  revoked_at: Date | null
+}
+
+function toContext(principal: DevicePrincipal, row: SessionRow | undefined): SessionContext {
+  if (!row || row.device_id !== principal.deviceId) throw notFound('Session')
+  if (row.revoked_at) throw new AppError(401, 'unauthorized', 'Device credential is invalid or revoked')
+  if (row.withdrawn_at || row.end_reason === 'CONSENT_WITHDRAWN')
     throw new AppError(403, 'consent_withdrawn', 'Consent for this session was withdrawn; data is not accepted')
-  if (session.endReason === 'DEVICE_REVOKED') throw conflict('session_closed', 'Session was closed because the device was revoked')
-  return session
+  if (row.end_reason === 'DEVICE_REVOKED') throw conflict('session_closed', 'Session was closed because the device was revoked')
+  return {
+    id: row.id,
+    subjectId: row.subject_id,
+    status: row.status,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    lastObservationAt: row.last_observation_at,
+    consent: { grantedAt: row.granted_at, withdrawnAt: row.withdrawn_at, scopes: row.scopes },
+  }
+}
+
+const sessionQuery = (tx: Tx | Deps['db'], sessionId: string) =>
+  tx.$queryRaw<SessionRow[]>`
+    SELECT s."id", s."device_id", s."subject_id", s."status", s."started_at", s."ended_at", s."end_reason", s."last_observation_at",
+           c."granted_at", c."withdrawn_at", c."scopes", d."revoked_at"
+    FROM "monitoring_sessions" s
+    JOIN "consent_records" c ON c."id" = s."consent_id"
+    JOIN "devices" d ON d."id" = s."device_id"
+    WHERE s."id" = ${sessionId}::uuid`
+
+/** Unlocked pre-check for fast failure; the authoritative check runs inside the transaction. */
+export async function sessionForDevice(deps: Deps, principal: DevicePrincipal, sessionId: string): Promise<SessionContext> {
+  return toContext(principal, (await sessionQuery(deps.db, sessionId))[0])
+}
+
+/**
+ * Re-reads the session inside the ingest transaction with FOR SHARE on its
+ * consent record and device. Withdrawal (UPDATE consent_records) and device
+ * revocation (UPDATE devices) therefore wait for this transaction to commit,
+ * and a batch that starts after them sees the new state and is refused.
+ */
+export async function lockSessionForIngest(tx: Tx, principal: DevicePrincipal, sessionId: string): Promise<SessionContext> {
+  const refs = await tx.$queryRaw<{ consent_id: string; device_id: string }[]>`
+    SELECT "consent_id", "device_id" FROM "monitoring_sessions" WHERE "id" = ${sessionId}::uuid`
+  const ref = refs[0]
+  if (!ref || ref.device_id !== principal.deviceId) throw notFound('Session')
+  // Explicit statements keep the documented order: consent_records, then devices.
+  await tx.$queryRaw`SELECT 1 FROM "consent_records" WHERE "id" = ${ref.consent_id}::uuid FOR SHARE`
+  await tx.$queryRaw`SELECT 1 FROM "devices" WHERE "id" = ${ref.device_id}::uuid FOR SHARE`
+  return toContext(principal, (await sessionQuery(tx, sessionId))[0])
 }
 
 /**
@@ -82,6 +123,21 @@ export function timestampProblem(deps: Deps, session: SessionContext, item: Inte
 
 const iso = (d: Date) => d.toISOString()
 
+interface Inserted {
+  insertedObservations: Map<string, string>
+  insertedPredictions: Map<string, string>
+  insertedEvents: Map<string, string>
+}
+
+/**
+ * Ingests one batch in one transaction:
+ *   1. lock consent + device FOR SHARE and re-validate the session
+ *   2. claim (device, batchId) — a concurrent identical batch waits here, then replays
+ *   3. triage, insert with ON CONFLICT DO NOTHING, update last_observation_at
+ *   4. add accepted records to the device's daily usage (rolls back on quota)
+ *   5. store the result for replay
+ * Realtime messages are published only after commit.
+ */
 export async function ingestBatch(
   deps: Deps,
   principal: DevicePrincipal,
@@ -97,10 +153,82 @@ export async function ingestBatch(
 
   const stored = await replay(deps, principal.deviceId, batch.batchId, payloadHash)
   if (stored) return stored
+  await sessionForDevice(deps, principal, batch.sessionId)
 
-  const session = await sessionForDevice(deps, principal, batch.sessionId)
   const now = clock.now()
-  const result: BatchResult = {
+  let committed: { result: BatchResult; session: SessionContext; parts: Parts; inserted: Inserted } | null
+  try {
+    committed = await retryTransaction(() =>
+      db.$transaction(async (tx) => {
+        // Locks first (consent, device), then rows that reference the session.
+        const session = await lockSessionForIngest(tx, principal, batch.sessionId)
+        const claimed = await tx.$queryRaw<{ id: string }[]>`
+          INSERT INTO "ingest_batches" ("id", "device_id", "session_id", "batch_id", "contract_version", "payload_hash", "received_at")
+          VALUES (gen_random_uuid(), ${principal.deviceId}::uuid, ${session.id}::uuid, ${batch.batchId}, ${batch.contractVersion}, ${payloadHash}, ${now}::timestamptz)
+          ON CONFLICT ("device_id", "batch_id") DO NOTHING
+          RETURNING "id"`
+        // A concurrent request with the same batchId committed first.
+        if (claimed.length === 0) return null
+
+        const result = emptyResult(batch, session, now)
+        const parts = triageBatch(deps, session, batch, result, now)
+
+        const inserted: Inserted = {
+          insertedObservations: await insertObservations(tx, session.id, parts.observations, now),
+          insertedPredictions: await insertPredictions(tx, session.id, parts.predictions, now),
+          insertedEvents: await insertEvents(tx, session.id, parts.events, now),
+        }
+
+        // Out-of-order accounting against the latest window already stored.
+        let latest = session.lastObservationAt?.getTime() ?? -Infinity
+        for (const o of parts.observations) {
+          if (!inserted.insertedObservations.has(o.observationId)) continue
+          if (o.endedAt.getTime() < latest) result.outOfOrder++
+          latest = Math.max(latest, o.endedAt.getTime())
+        }
+        if (Number.isFinite(latest))
+          await tx.$executeRaw`
+            UPDATE "monitoring_sessions"
+            SET "last_observation_at" = ${new Date(latest)}::timestamptz
+            WHERE "id" = ${session.id}::uuid
+              AND ("last_observation_at" IS NULL OR "last_observation_at" < ${new Date(latest)}::timestamptz)`
+
+        tally(result, 'observations', parts.observations, (o) => o.observationId, inserted.insertedObservations)
+        tally(result, 'predictions', parts.predictions, (p) => p.predictionId, inserted.insertedPredictions)
+        tally(result, 'events', parts.events, (e) => e.eventId, inserted.insertedEvents)
+
+        const accepted = inserted.insertedObservations.size + inserted.insertedPredictions.size + inserted.insertedEvents.size
+        if (accepted > 0) await addUsage(deps, tx, principal.deviceId, now, accepted)
+
+        await tx.ingestBatch.update({ where: { id: claimed[0]!.id }, data: { result: result as unknown as Prisma.InputJsonObject } })
+        return { result, session, parts, inserted }
+      }),
+    )
+  } catch (error) {
+    // The session was deleted concurrently (retention or a deletion request).
+    if (isForeignKeyViolation(error)) throw notFound('Session')
+    throw error
+  }
+
+  if (!committed) {
+    const replayed = await replay(deps, principal.deviceId, batch.batchId, payloadHash)
+    if (!replayed) throw conflict('batch_in_progress', 'This batch is still being processed; retry shortly')
+    return replayed
+  }
+
+  const { result, session, parts, inserted } = committed
+  publish(deps, session.subjectId, session.id, now, parts.observations, parts.predictions, parts.events, inserted)
+  return result
+}
+
+interface Parts {
+  observations: ObservationIn[]
+  predictions: PredictionIn[]
+  events: EventIn[]
+}
+
+function emptyResult(batch: Batch, session: SessionContext, now: Date): BatchResult {
+  return {
     batchId: batch.batchId,
     sessionId: session.id,
     contractVersion: batch.contractVersion,
@@ -115,8 +243,10 @@ export async function ingestBatch(
     rejected: [],
     events: [],
   }
+}
 
-  /** Splits items into insert candidates, rejecting semantic problems and in-batch repeats. */
+/** Splits items into insert candidates, rejecting semantic problems and in-batch repeats. */
+function triageBatch(deps: Deps, session: SessionContext, batch: Batch, result: BatchResult, now: Date): Parts {
   function triage<T extends Interval>(kind: Kind, items: T[], key: (item: T) => string): T[] {
     const seen = new Set<string>()
     const keep: T[] = []
@@ -138,63 +268,38 @@ export async function ingestBatch(
     }
     return keep
   }
-
-  const observations = triage('observations', batch.observations, (o) => o.observationId)
-  const predictions = triage('predictions', batch.predictions, (p) => p.predictionId)
-  const events = triage('events', batch.events, (e) => e.eventId)
-
-  const outcome = await db.$transaction(async (tx) => {
-    const claimed = await tx.$queryRaw<{ id: string }[]>`
-      INSERT INTO "ingest_batches" ("id", "device_id", "session_id", "batch_id", "contract_version", "payload_hash", "received_at")
-      VALUES (gen_random_uuid(), ${principal.deviceId}::uuid, ${session.id}::uuid, ${batch.batchId}, ${batch.contractVersion}, ${payloadHash}, ${now}::timestamptz)
-      ON CONFLICT ("device_id", "batch_id") DO NOTHING
-      RETURNING "id"`
-    // A concurrent request with the same batchId committed first.
-    if (claimed.length === 0) return null
-
-    const insertedObservations = await insertObservations(tx, session.id, observations, now)
-    const insertedPredictions = await insertPredictions(tx, session.id, predictions, now)
-    const insertedEvents = await insertEvents(tx, session.id, events, now)
-
-    // Out-of-order accounting against the latest window already stored.
-    let latest = session.lastObservationAt?.getTime() ?? -Infinity
-    for (const o of observations) {
-      if (!insertedObservations.has(o.observationId)) continue
-      if (o.endedAt.getTime() < latest) result.outOfOrder++
-      latest = Math.max(latest, o.endedAt.getTime())
-    }
-    if (Number.isFinite(latest))
-      await tx.$executeRaw`
-        UPDATE "monitoring_sessions"
-        SET "last_observation_at" = ${new Date(latest)}::timestamptz
-        WHERE "id" = ${session.id}::uuid
-          AND ("last_observation_at" IS NULL OR "last_observation_at" < ${new Date(latest)}::timestamptz)`
-
-    tally('observations', observations, (o) => o.observationId, insertedObservations)
-    tally('predictions', predictions, (p) => p.predictionId, insertedPredictions)
-    tally('events', events, (e) => e.eventId, insertedEvents)
-
-    await tx.ingestBatch.update({ where: { id: claimed[0]!.id }, data: { result: result as unknown as Prisma.InputJsonObject } })
-    return { insertedObservations, insertedPredictions, insertedEvents }
-  })
-
-  function tally<T>(kind: Kind, items: T[], key: (item: T) => string, inserted: Map<string, string>) {
-    for (const item of items) {
-      const id = key(item)
-      const serverId = inserted.get(id)
-      result.counts[kind][serverId ? 'accepted' : 'duplicate']++
-      if (kind === 'events') result.events.push({ eventId: id, id: serverId ?? null, status: serverId ? 'accepted' : 'duplicate' })
-    }
+  return {
+    observations: triage('observations', batch.observations, (o) => o.observationId),
+    predictions: triage('predictions', batch.predictions, (p) => p.predictionId),
+    events: triage('events', batch.events, (e) => e.eventId),
   }
+}
 
-  if (!outcome) {
-    const replayed = await replay(deps, principal.deviceId, batch.batchId, payloadHash)
-    if (!replayed) throw conflict('batch_in_progress', 'This batch is still being processed; retry shortly')
-    return replayed
+function tally<T>(result: BatchResult, kind: Kind, items: T[], key: (item: T) => string, inserted: Map<string, string>) {
+  for (const item of items) {
+    const id = key(item)
+    const serverId = inserted.get(id)
+    result.counts[kind][serverId ? 'accepted' : 'duplicate']++
+    if (kind === 'events') result.events.push({ eventId: id, id: serverId ?? null, status: serverId ? 'accepted' : 'duplicate' })
   }
+}
 
-  publish(deps, session.subjectId, session.id, now, observations, predictions, events, outcome)
-  return result
+/** Adds accepted records to today's (UTC) usage and rolls the batch back when over quota. */
+async function addUsage(deps: Deps, tx: Tx, deviceId: string, now: Date, records: number) {
+  const day = now.toISOString().slice(0, 10)
+  const rows = await tx.$queryRaw<{ records: number }[]>`
+    INSERT INTO "device_ingest_usage" ("device_id", "day", "records") VALUES (${deviceId}::uuid, ${day}::date, ${records})
+    ON CONFLICT ("device_id", "day") DO UPDATE SET "records" = "device_ingest_usage"."records" + EXCLUDED."records"
+    RETURNING "records"`
+  const limit = deps.config.QUOTA_INGEST_RECORDS_PER_DEVICE_PER_DAY
+  if ((rows[0]?.records ?? 0) > limit) {
+    const tomorrow = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
+    throw new AppError(429, 'ingest_quota_exceeded', `This device reached its daily limit of ${limit} records; nothing in this batch was stored`, {
+      quota: 'ingest_records_per_device_per_day',
+      limit,
+      retryAfterSeconds: Math.ceil((tomorrow - now.getTime()) / 1000),
+    })
+  }
 }
 
 async function replay(deps: Deps, deviceId: string, batchId: string, payloadHash: string): Promise<BatchResult | null> {

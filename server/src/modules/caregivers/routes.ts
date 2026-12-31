@@ -5,9 +5,10 @@ import { requireSubjectRole } from '../../lib/access.js'
 import { audit } from '../../lib/audit.js'
 import { account, authenticateAccount } from '../../lib/auth.js'
 import { hashToken, newToken } from '../../lib/crypto.js'
-import { conflict, forbidden, notFound } from '../../lib/errors.js'
+import { forbidden, notFound, quotaExceeded } from '../../lib/errors.js'
+import { retryTransaction, withSubject } from '../../lib/locks.js'
 import { errorResponses, subjectParams, uuid } from '../../lib/schemas.js'
-import type { Tx } from '../../lib/db.js'
+import { assertInvitationRoleAllowed, assertNotLastOwner, redeemInvitation } from './service.js'
 
 const role = z.enum(['OWNER', 'CAREGIVER', 'VIEWER'])
 const memberOut = z.object({ accountId: uuid, displayName: z.string(), role, createdAt: z.date() })
@@ -20,15 +21,10 @@ const invitationOut = z.object({
   revokedAt: z.date().nullable(),
 })
 
-async function assertNotLastOwner(tx: Tx, subjectId: string, accountId: string) {
-  const owners = await tx.subjectMembership.count({ where: { subjectId, role: 'OWNER', accountId: { not: accountId } } })
-  if (owners === 0) throw conflict('last_owner', 'A subject must keep at least one owner. Delete the subject instead.')
-}
-
 export async function caregiverRoutes(app: FastifyInstance) {
   app.addHook('onRequest', authenticateAccount)
   const r = app.withTypeProvider<ZodTypeProvider>()
-  const { db, clock, bus } = app.deps
+  const { db, clock, bus, config } = app.deps
   const memberParams = subjectParams.extend({ accountId: uuid })
 
   r.get(
@@ -66,8 +62,9 @@ export async function caregiverRoutes(app: FastifyInstance) {
     async (req) => {
       const actor = account(req).accountId
       const { subjectId, accountId } = req.params
-      await requireSubjectRole(db, actor, subjectId, 'OWNER')
-      const updated = await db.$transaction(async (tx) => {
+      // Subject row locked FOR UPDATE: concurrent role changes, removals and
+      // account deletions are serialised, so the last-owner check cannot race.
+      const updated = await withSubject(db, subjectId, actor, 'OWNER', 'update', async (tx) => {
         const current = await tx.subjectMembership.findUnique({ where: { subjectId_accountId: { subjectId, accountId } } })
         if (!current) throw notFound('Member')
         if (current.role === 'OWNER' && req.body.role !== 'OWNER') await assertNotLastOwner(tx, subjectId, accountId)
@@ -96,9 +93,8 @@ export async function caregiverRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const actor = account(req).accountId
       const { subjectId, accountId } = req.params
-      const actorRole = await requireSubjectRole(db, actor, subjectId, 'VIEWER')
-      if (actor !== accountId && actorRole !== 'OWNER') throw forbidden()
-      await db.$transaction(async (tx) => {
+      await withSubject(db, subjectId, actor, 'VIEWER', 'update', async (tx, actorRole) => {
+        if (actor !== accountId && actorRole !== 'OWNER') throw forbidden()
         const current = await tx.subjectMembership.findUnique({ where: { subjectId_accountId: { subjectId, accountId } } })
         if (!current) throw notFound('Member')
         if (current.role === 'OWNER') await assertNotLastOwner(tx, subjectId, accountId)
@@ -117,7 +113,10 @@ export async function caregiverRoutes(app: FastifyInstance) {
       schema: {
         tags: ['caregivers'],
         summary: 'Create a single-use caregiver invitation (owner)',
-        description: 'Returns an invitation token once. Share it out of band; the invitee redeems it with POST /v1/invitations/accept.',
+        description:
+          'Returns an invitation token once. Share it out of band; the invitee redeems it with POST /v1/invitations/accept. ' +
+          'The token is a bearer credential. Unless ALLOW_OWNER_INVITATIONS is enabled, role OWNER is refused with 403 ' +
+          'owner_invitation_disabled: invite as CAREGIVER or VIEWER and promote with PATCH /v1/subjects/{subjectId}/members/{accountId}.',
         params: subjectParams,
         body: z.object({ role: role.default('CAREGIVER'), expiresInHours: z.number().int().min(1).max(168).default(72) }),
         response: { 201: z.object({ invitation: invitationOut, token: z.string() }), ...errorResponses },
@@ -125,9 +124,15 @@ export async function caregiverRoutes(app: FastifyInstance) {
     },
     async (req, reply) => {
       const actor = account(req).accountId
-      await requireSubjectRole(db, actor, req.params.subjectId, 'OWNER')
+      assertInvitationRoleAllowed(app.deps, req.body.role)
       const token = newToken('sci')
-      const invitation = await db.$transaction(async (tx) => {
+      const invitation = await withSubject(db, req.params.subjectId, actor, 'OWNER', 'update', async (tx) => {
+        const now = clock.now()
+        const pending = await tx.caregiverInvitation.count({
+          where: { subjectId: req.params.subjectId, acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+        })
+        if (pending >= config.QUOTA_PENDING_INVITATIONS_PER_SUBJECT)
+          throw quotaExceeded('pending_invitations_per_subject', config.QUOTA_PENDING_INVITATIONS_PER_SUBJECT, 'Too many pending invitations; revoke some first')
         const row = await tx.caregiverInvitation.create({
           data: {
             subjectId: req.params.subjectId,
@@ -172,13 +177,14 @@ export async function caregiverRoutes(app: FastifyInstance) {
     },
     async (req, reply) => {
       const actor = account(req).accountId
-      await requireSubjectRole(db, actor, req.params.subjectId, 'OWNER')
-      const result = await db.caregiverInvitation.updateMany({
-        where: { id: req.params.invitationId, subjectId: req.params.subjectId, acceptedAt: null, revokedAt: null },
-        data: { revokedAt: clock.now() },
+      await withSubject(db, req.params.subjectId, actor, 'OWNER', 'share', async (tx) => {
+        const result = await tx.caregiverInvitation.updateMany({
+          where: { id: req.params.invitationId, subjectId: req.params.subjectId, acceptedAt: null, revokedAt: null },
+          data: { revokedAt: clock.now() },
+        })
+        if (result.count === 0) throw notFound('Pending invitation')
+        await audit(tx, { actorType: 'ACCOUNT', actorId: actor, subjectId: req.params.subjectId, action: 'invitation.revoked', targetType: 'invitation', targetId: req.params.invitationId, requestId: req.id })
       })
-      if (result.count === 0) throw notFound('Pending invitation')
-      await audit(db, { actorType: 'ACCOUNT', actorId: actor, subjectId: req.params.subjectId, action: 'invitation.revoked', targetType: 'invitation', targetId: req.params.invitationId, requestId: req.id })
       return reply.code(204).send(null)
     },
   )
@@ -195,28 +201,10 @@ export async function caregiverRoutes(app: FastifyInstance) {
       },
     },
     async (req) => {
+      // No verified-email requirement: the owner's invitation is itself the grant,
+      // and registering with an sci_ token joins the same way.
       const actor = account(req).accountId
-      const now = clock.now()
-      return db.$transaction(async (tx) => {
-        const invitation = await tx.caregiverInvitation.findUnique({ where: { tokenHash: hashToken(req.body.token) } })
-        if (!invitation || invitation.revokedAt || invitation.acceptedAt || invitation.expiresAt <= now)
-          throw notFound('Valid invitation')
-        const existing = await tx.subjectMembership.findUnique({
-          where: { subjectId_accountId: { subjectId: invitation.subjectId, accountId: actor } },
-        })
-        if (existing) throw conflict('already_member', 'You already have access to this subject')
-        // Conditional update guards against two concurrent redemptions.
-        const claimed = await tx.caregiverInvitation.updateMany({
-          where: { id: invitation.id, acceptedAt: null, revokedAt: null },
-          data: { acceptedAt: now, acceptedById: actor },
-        })
-        if (claimed.count === 0) throw notFound('Valid invitation')
-        await tx.subjectMembership.create({
-          data: { subjectId: invitation.subjectId, accountId: actor, role: invitation.role, grantedById: invitation.invitedById },
-        })
-        await audit(tx, { actorType: 'ACCOUNT', actorId: actor, subjectId: invitation.subjectId, action: 'invitation.accepted', targetType: 'invitation', targetId: invitation.id, requestId: req.id, metadata: { role: invitation.role } })
-        return { subjectId: invitation.subjectId, role: invitation.role }
-      })
+      return retryTransaction(() => db.$transaction((tx) => redeemInvitation(app.deps, tx, req.body.token, actor, req.id)))
     },
   )
 }

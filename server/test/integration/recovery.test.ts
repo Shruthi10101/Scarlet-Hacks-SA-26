@@ -76,7 +76,7 @@ describe('dependency failures', () => {
     try {
       const ready = await broken.server.inject({ method: 'GET', url: '/health/ready' })
       expect(ready.statusCode).toBe(503)
-      expect(JSON.parse(ready.body)).toEqual({ status: 'unavailable', database: 'unreachable' })
+      expect(JSON.parse(ready.body)).toEqual({ status: 'unavailable', database: 'unreachable', realtimeBus: 'ok' })
       expect((await broken.server.inject({ method: 'GET', url: '/health/live' })).statusCode).toBe(200)
       const api = await broken.server.inject({ method: 'POST', url: '/v1/auth/login', payload: { email: 'a@b.test', password: 'x' } })
       expect(api.statusCode).toBe(500)

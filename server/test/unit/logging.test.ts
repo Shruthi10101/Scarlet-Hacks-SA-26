@@ -18,6 +18,19 @@ describe('log redaction', () => {
     expect(out).toContain('[redacted]')
   })
 
+  it('removes invitation tokens, email links, device credentials and new passwords', () => {
+    const lines: string[] = []
+    const sink = new Writable({ write(chunk, _enc, cb) { lines.push(String(chunk)); cb() } })
+    const log = pino({ redact: { paths: redactPaths, censor: '[redacted]' } }, sink)
+    log.info({
+      body: { inviteToken: 'sri_invite', newPassword: 'new-secret-passphrase', currentPassword: 'old-secret-passphrase' },
+      message: { link: 'https://app.test/reset-password#token=spr_reset', to: 'x@y.test' },
+      result: { credential: 'scd_device', ticket: 'sct_ticket' },
+    })
+    const out = lines.join('')
+    for (const secret of ['sri_invite', 'new-secret-passphrase', 'old-secret-passphrase', 'spr_reset', 'scd_device', 'sct_ticket']) expect(out).not.toContain(secret)
+  })
+
   it('scrubs query values such as WebSocket tickets from URLs', () => {
     expect(scrubUrl('/v1/realtime?ticket=sct_abc&x=1')).toBe('/v1/realtime?ticket=[redacted]&x=[redacted]')
     expect(scrubUrl('/v1/subjects')).toBe('/v1/subjects')
